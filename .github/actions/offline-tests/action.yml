@@ -1,0 +1,35 @@
+name: Offline tests
+description: Run the offline suite in its own locked environment and upload this interpreter's coverage.
+inputs:
+  python-version:
+    description: Python minor version
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Run offline tests
+      shell: bash
+      env:
+        UV_PYTHON: ${{ inputs.python-version }}
+        UV_PROJECT_ENVIRONMENT: .venv-${{ inputs.python-version }}
+        COVERAGE_FILE: reports/${{ inputs.python-version }}/.coverage
+      run: |
+        mkdir -p "reports/$UV_PYTHON"
+        uv sync --locked --dev
+        uv run --locked pytest tests/ -v --offline --cov-report="xml:reports/$UV_PYTHON/coverage.xml" \
+          --ignore=tests/test_api_contract.py \
+          --ignore=tests/test_multi_source_failover.py \
+          -m "not integration and not slow" \
+          --tb=short \
+          --maxfail=10
+
+    - name: Upload test results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: test-results-${{ env.OFFLINE_PLATFORM }}-${{ inputs.python-version }}
+        path: |
+          reports/${{ inputs.python-version }}/.coverage
+          reports/${{ inputs.python-version }}/coverage.xml
+        include-hidden-files: true
+        retention-days: 7

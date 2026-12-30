@@ -10,8 +10,14 @@ Usage:
 """
 
 import sys
-import yaml
 from pathlib import Path
+
+import yaml
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
 
 
 def validate_workflow_syntax():
@@ -30,6 +36,7 @@ def validate_workflow_syntax():
         print("❌ No workflow files found")
         return False
 
+    workflows.append(Path(".github/actions/offline-tests/action.yml"))
     all_valid = True
     for workflow in workflows:
         try:
@@ -55,9 +62,8 @@ def validate_pytest_markers():
         print("❌ pyproject.toml not found")
         return False
 
-    import tomli
     with open(pyproject_path, "rb") as f:
-        config = tomli.load(f)
+        config = tomllib.load(f)
 
     pytest_config = config.get("tool", {}).get("pytest", {}).get("ini_options", {})
     markers = pytest_config.get("markers", [])
@@ -101,6 +107,7 @@ def validate_test_structure():
 
     # Check for marker usage
     import re
+
     marker_pattern = re.compile(r"@pytest\.mark\.(integration|contract|slow)")
 
     test_files = list(test_dir.glob("test_*.py"))
@@ -134,9 +141,8 @@ def validate_coverage_config():
         print("❌ pyproject.toml not found")
         return False
 
-    import tomli
     with open(pyproject_path, "rb") as f:
-        config = tomli.load(f)
+        config = tomllib.load(f)
 
     coverage_config = config.get("tool", {}).get("coverage", {})
 
@@ -179,22 +185,34 @@ def validate_python_versions():
     with open(workflow_path) as f:
         workflow = yaml.safe_load(f)
 
-    # Find test-offline job
-    offline_job = workflow.get("jobs", {}).get("test-offline", {})
-    matrix = offline_job.get("strategy", {}).get("matrix", {})
-    python_versions = matrix.get("python-version", [])
-    os_list = matrix.get("os", [])
+    offline_job = workflow["jobs"]["test-offline"]
+    matrix = offline_job["strategy"]["matrix"]
+    versions = matrix["python-version"]
+    suites = [step for step in offline_job["steps"] if step.get("uses") == "./.github/actions/offline-tests"]
+    if not any(
+        step["with"]["python-version"] == "${{ matrix.python-version }}" and "if" not in step for step in suites
+    ):
+        print("The base matrix must run the offline suite unconditionally.")
+        return False
+    excluded = {(row["os"], row["python-version"]) for row in matrix.get("exclude", [])}
+    targets = {(os, v) for os in matrix["os"] for v in versions} - excluded
+    targets.update((row["os"], row["python-version"]) for row in matrix.get("include", []))
 
-    print(f"✅ Python versions: {python_versions}")
-    print(f"✅ Platforms: {os_list}")
+    # The additional macOS interpreters run in the same job, in isolated environments.
+    for step in suites:
+        if "runner.os == 'macOS'" in step.get("if", ""):
+            targets.add(("macos-latest", step["with"]["python-version"]))
 
-    # Check excludes
-    excludes = matrix.get("exclude", [])
-    if excludes:
-        print(f"✅ Excluded combinations: {len(excludes)}")
-        for exclude in excludes:
-            print(f"   - {exclude}")
-
+    supported = {
+        (os, v)
+        for os in ("ubuntu-latest", "macos-latest", "windows-latest")
+        for v in ("3.10", "3.11", "3.12")
+        if (os, v) != ("windows-latest", "3.10")
+    }
+    if supported - targets:
+        print(f"Missing offline test combinations: {sorted(supported - targets)}")
+        return False
+    print(f"Offline test combinations: {sorted(targets)}")
     return True
 
 
@@ -216,9 +234,8 @@ def validate_requirements():
     # Check pyproject.toml dependency groups
     pyproject_path = Path("pyproject.toml")
     if pyproject_path.exists():
-        import tomli
         with open(pyproject_path, "rb") as f:
-            config = tomli.load(f)
+            config = tomllib.load(f)
 
         dev_deps = config.get("dependency-groups", {}).get("dev", [])
         if dev_deps:
