@@ -10,12 +10,17 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
+from akshare_one.modules.cache import clear_cache
 from akshare_one.modules.macro import MacroFactory
 from akshare_one.modules.macro.baostock import BaostockMacroProvider
 
 
 class TestBaostockMacroProvider(unittest.TestCase):
     """Test Baostock macro provider functionality"""
+
+    def setUp(self):
+        # Cases intentionally return different payloads for the same dates.
+        clear_cache("macro_cache")
 
     @classmethod
     def setUpClass(cls):

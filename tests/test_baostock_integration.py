@@ -81,23 +81,28 @@ class TestBaostockProvider:
             assert "timestamp" in df.columns
             assert "close" in df.columns
 
-    def test_minute_interval_not_supported(self):
+    @pytest.fixture
+    def local_provider(self, monkeypatch):
+        monkeypatch.setattr(BaostockHistorical, "_ensure_login", lambda self: None)
+        return BaostockHistorical
+
+    def test_minute_interval_not_supported(self, local_provider):
         """Test that minute interval raises error."""
-        provider = BaostockHistorical(symbol="600000", interval="minute")
+        provider = local_provider(symbol="600000", interval="minute")
 
         with pytest.raises(ValueError, match="does not support minute"):
             provider.get_hist_data()
 
-    def test_hour_interval_not_supported(self):
+    def test_hour_interval_not_supported(self, local_provider):
         """Test that hour interval raises error."""
-        provider = BaostockHistorical(symbol="600000", interval="hour")
+        provider = local_provider(symbol="600000", interval="hour")
 
         with pytest.raises(ValueError, match="does not support minute or hour"):
             provider.get_hist_data()
 
-    def test_adjust_flag_mapping(self):
+    def test_adjust_flag_mapping(self, local_provider):
         """Test adjust flag mapping."""
-        provider = BaostockHistorical(symbol="600000")
+        provider = local_provider(symbol="600000")
 
         assert provider._map_adjust_param("none") == "3"
         assert provider._map_adjust_param("qfq") == "2"

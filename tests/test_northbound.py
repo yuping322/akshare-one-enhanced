@@ -1238,7 +1238,7 @@ class TestNorthboundErrorHandling:
         assert result.empty
         assert "date" in result.columns
 
-    @patch("akshare.stock_hsgt_hold_stock_em")
+    @patch("akshare.stock_hsgt_individual_em")
     def test_holdings_api_error_handling(self, mock_ak):
         """Test holdings API error returns empty DataFrame."""
         mock_ak.side_effect = Exception("API error")

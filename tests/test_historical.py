@@ -154,7 +154,7 @@ class TestGetHistDataInvalidParameters:
         """Test with invalid symbol format"""
         os.environ["AKSHARE_ONE_CACHE_ENABLED"] = "false"
 
-        with pytest.raises((ValueError, Exception)):
+        with pytest.raises(ValueError):
             provider = EastMoneyHistorical(symbol="ABC", interval="day", start_date="2024-01-01", end_date="2024-01-02")
             provider.get_hist_data()
 
@@ -162,7 +162,7 @@ class TestGetHistDataInvalidParameters:
         """Test with invalid date format"""
         os.environ["AKSHARE_ONE_CACHE_ENABLED"] = "false"
 
-        with pytest.raises((ValueError, Exception)):
+        with pytest.raises(ValueError):
             provider = EastMoneyHistorical(
                 symbol="600000", interval="day", start_date="2024/01/01", end_date="2024-01-02"
             )
@@ -172,7 +172,7 @@ class TestGetHistDataInvalidParameters:
         """Test with invalid date range (start > end)"""
         os.environ["AKSHARE_ONE_CACHE_ENABLED"] = "false"
 
-        with pytest.raises((ValueError, Exception)):
+        with pytest.raises(ValueError):
             provider = EastMoneyHistorical(
                 symbol="600000", interval="day", start_date="2024-12-31", end_date="2024-01-01"
             )
@@ -253,7 +253,7 @@ class TestGetHistDataNetworkError:
         """Test handling of generic errors"""
         os.environ["AKSHARE_ONE_CACHE_ENABLED"] = "false"
 
-        mocker.patch("akshare_one.akshare_compat.call_akshare", side_effect=Exception("Unknown error"))
+        mocker.patch("akshare_one.modules.historical.eastmoney.call_akshare", side_effect=Exception("Unknown error"))
 
         with pytest.raises(ValueError):
             provider = EastMoneyHistorical(

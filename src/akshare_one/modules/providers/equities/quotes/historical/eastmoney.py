@@ -15,7 +15,17 @@ class EastMoneyHistorical(HistoricalDataProvider):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        self.validate_symbol(self.symbol)
+        self.validate_date_range(self._date_part(self.start_date), self._date_part(self.end_date))
         self.logger = get_logger(__name__)
+
+    @staticmethod
+    def _date_part(value: str) -> str:
+        # Accept the compact daily format and timestamps supported by intraday APIs.
+        date = value.partition(" ")[0]
+        if len(date) == 8 and date.isdigit():
+            return f"{date[:4]}-{date[4:6]}-{date[6:]}"
+        return date
 
     @cache(
         "hist_data_cache",

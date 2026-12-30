@@ -60,7 +60,7 @@ class BaostockPerformanceProvider(PerformanceProvider):
         if symbol.startswith(("sh.", "sz.", "bj.")):
             return symbol
 
-        if len(symbol) != 6:
+        if len(symbol) != 6 or not symbol.isdigit():
             raise ValueError(f"Invalid symbol format: {symbol}")
 
         if symbol.startswith(("6", "9")):

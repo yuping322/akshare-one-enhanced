@@ -413,7 +413,7 @@ class MockDataGenerator:
                 data[col] = np.random.uniform(10, 100, row_count)
             elif "volume" in col.lower():
                 # Generate volumes (1000-100000)
-                data[col] = np.random.randint(1000, 100000, row_count)
+                data[col] = np.random.randint(1000, 100000, row_count, dtype=np.int64)
             elif "pct" in col.lower() or "rate" in col.lower():
                 # Generate percentages (-10 to 10)
                 data[col] = np.random.uniform(-10, 10, row_count)

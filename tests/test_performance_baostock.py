@@ -11,6 +11,11 @@ from akshare_one.modules.performance.baostock import BaostockPerformanceProvider
 class TestBaostockPerformanceProvider:
     """Test BaostockPerformanceProvider class"""
 
+    @pytest.fixture(autouse=True)
+    def local_provider(self, monkeypatch):
+        # Network login is covered in TestBaostockPerformanceIntegration.
+        monkeypatch.setattr(BaostockPerformanceProvider, "_ensure_login", lambda self: None)
+
     def test_provider_registration(self):
         """Test that BaostockPerformanceProvider is registered"""
         assert PerformanceFactory.has_source("baostock")

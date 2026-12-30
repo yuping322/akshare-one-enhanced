@@ -87,9 +87,6 @@ class BaostockHistorical(HistoricalDataProvider):
                 },
             )
 
-            if self.interval in ["minute", "hour"]:
-                raise ValueError("Baostock does not support minute or hour level data, only day/week/month")
-
             df = self._get_daily_plus_data()
 
             df = self.standardize_and_filter(df, "baostock", columns=columns, row_filter=row_filter)
@@ -206,6 +203,9 @@ class BaostockHistorical(HistoricalDataProvider):
 
     def _validate_interval_params(self, interval: str, multiplier: int) -> None:
         """Validates the validity of interval and multiplier"""
+        if interval in ("minute", "hour"):
+            raise ValueError("Baostock does not support minute or hour level data, only day/week/month")
+
         supported_intervals = ["day", "week", "month"]
         if interval not in supported_intervals:
             raise ValueError(f"Baostock only supports intervals: {supported_intervals}, got: {interval}")

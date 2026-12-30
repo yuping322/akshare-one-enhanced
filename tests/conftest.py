@@ -170,6 +170,17 @@ def pytest_runtest_makereport(item, call):
 
 
 # Shared fixtures
+@pytest.fixture(scope="session", autouse=True)
+def isolated_cache(tmp_path_factory):
+    """All cache writes and invalidations during tests must stay in a temporary directory."""
+    from akshare_one.cache import CacheConfig, get_cache_manager, reset_cache_manager
+
+    reset_cache_manager()
+    get_cache_manager(CacheConfig(base_dir=str(tmp_path_factory.mktemp("akshare_cache"))))
+    yield
+    reset_cache_manager()
+
+
 @pytest.fixture(autouse=True)
 def clear_financial_cache():
     """Clear financial cache before each test to ensure test isolation."""

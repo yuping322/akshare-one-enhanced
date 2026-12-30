@@ -10,10 +10,36 @@ from akshare_one import get_inner_trade_data
 INSIDER_TEST_SYMBOL = "601318"
 
 
+@pytest.fixture(params=["sample", pytest.param("live", marks=pytest.mark.integration)])
+def insider_data(request, monkeypatch):
+    if request.param == "sample":
+        raw = pd.DataFrame(
+            [
+                {
+                    "股票代码": "SH601318",
+                    "股票名称": "示例",
+                    "变动人": "示例",
+                    "董监高职务": "董事",
+                    "变动日期": "2024-01-02",
+                    "变动股数": 500,
+                    "成交均价": 42.25,
+                    "变动后持股数": 1000,
+                    "与董监高关系": "本人",
+                }
+            ]
+        )
+        monkeypatch.setattr("akshare.stock_inner_trade_xq", lambda: raw.copy())
+    result = get_inner_trade_data(symbol=INSIDER_TEST_SYMBOL)
+    if request.param == "sample":
+        assert len(result) == 1
+        assert result.iloc[0]["symbol"] == INSIDER_TEST_SYMBOL
+    return result
+
+
 class TestInnerTradeData:
-    def test_basic_inner_trade(self):
+    def test_basic_inner_trade(self, insider_data):
         """测试基本内部交易数据获取功能"""
-        df = get_inner_trade_data(symbol=INSIDER_TEST_SYMBOL)
+        df = insider_data
         # Check that columns are correct even if data is empty
         required_columns = {
             "symbol",
@@ -33,9 +59,9 @@ class TestInnerTradeData:
         if df.empty:
             pytest.skip(f"No insider trade data available for symbol {INSIDER_TEST_SYMBOL}")
 
-    def test_transaction_date_range(self):
+    def test_transaction_date_range(self, insider_data):
         """测试交易日期范围"""
-        df = get_inner_trade_data(symbol=INSIDER_TEST_SYMBOL)
+        df = insider_data
         if df.empty:
             pytest.skip(f"No insider trade data available for symbol {INSIDER_TEST_SYMBOL}")
         
@@ -47,9 +73,9 @@ class TestInnerTradeData:
 
         assert all(earliest_reasonable <= ts <= now for ts in transaction_dates_utc)
 
-    def test_transaction_value_calculation(self):
+    def test_transaction_value_calculation(self, insider_data):
         """测试交易金额计算正确性"""
-        df = get_inner_trade_data(symbol=INSIDER_TEST_SYMBOL)
+        df = insider_data
         if df.empty:
             pytest.skip(f"No insider trade data available for symbol {INSIDER_TEST_SYMBOL}")
         sample = df.iloc[0]
