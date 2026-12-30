@@ -170,10 +170,9 @@ class TestDisclosureMCP:
         assert isinstance(df, pd.DataFrame)
 
     def test_get_st_delist_data_basic(self):
-        # Use a reasonable date range to avoid fetching too much data
-        start_date, end_date = get_recent_30_days()
-        df = disclosure_get_st_delist_data(start_date=start_date, end_date=end_date)
+        df = disclosure_get_st_delist_data(symbol=None)
         assert isinstance(df, pd.DataFrame)
+        assert {"symbol", "name", "st_type", "risk_level", "announcement_date"} <= set(df.columns)
 
 
 # ==================== P1: Macro Tests ====================
@@ -521,7 +520,7 @@ class TestMCPToolWrappersP1P2:
             (mcp_get_disclosure_news, {"start_date": end_date, "end_date": end_date}),
             (mcp_get_dividend_data, {"start_date": start_date, "end_date": end_date}),
             (mcp_get_repurchase_data, {"start_date": start_date, "end_date": end_date}),
-            (mcp_get_st_delist_data, {"start_date": start_date, "end_date": end_date}),
+            (mcp_get_st_delist_data, {"symbol": None}),
             (mcp_get_lpr_rate, {"start_date": start_date, "end_date": end_date}),
             (mcp_get_pmi_index, {"start_date": start_date, "end_date": end_date}),
             (mcp_get_cpi_data, {"start_date": start_date, "end_date": end_date}),

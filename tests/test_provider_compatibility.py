@@ -97,3 +97,24 @@ def test_mapping_precedence_is_independent_of_filesystem_order(monkeypatch):
     monkeypatch.setattr(Path, "glob", lambda folder, pattern: reversed(sorted(glob(folder, pattern))))
     mapping = FieldMapper().get_mapping("eastmoney", "fundflow", "主力净流入-净额")
     assert mapping.standard_field == "main_net_inflow"
+
+
+def test_st_snapshot_contract_through_provider_and_mcp(monkeypatch):
+    import json
+
+    import pandas as pd
+
+    from akshare_one.modules.disclosure import get_st_delist_data
+    from akshare_one_mcp.server import get_st_delist_data as mcp_get_st_delist_data
+
+    sh = pd.DataFrame({"公司代码": ["600001"], "公司简称": ["*ST示例"], "暂停上市日期": ["2024-01-15"]})
+    sz = pd.DataFrame({"证券代码": ["000001"], "证券简称": ["ST示例"], "终止上市日期": ["2024-03-10"]})
+    monkeypatch.setattr("akshare.stock_info_sh_delist", lambda: sh.copy())
+    monkeypatch.setattr("akshare.stock_info_sz_delist", lambda: sz.copy())
+
+    snapshot = get_st_delist_data(symbol=None)
+    assert set(snapshot["symbol"]) == {"600001", "000001"}
+    payload = json.loads(mcp_get_st_delist_data.fn(symbol=None))
+    assert payload == json.loads(snapshot.to_json(orient="records"))
+    filtered = json.loads(mcp_get_st_delist_data.fn(symbol="000001"))
+    assert filtered == [record for record in payload if record["symbol"] == "000001"]
