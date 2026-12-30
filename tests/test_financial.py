@@ -775,78 +775,67 @@ class TestFinancialCninfoProvider:
 class TestFinancialDataAPI:
     """Tests for the public financial data API."""
 
+    @pytest.fixture(autouse=True, params=["sample", pytest.param("live", marks=pytest.mark.integration)])
+    def reports(self, request, monkeypatch):
+        if request.param == "sample":
+            reports = {
+                "资产负债表": get_mock_sina_balance_sheet_data,
+                "利润表": get_mock_sina_income_statement_data,
+                "现金流量表": get_mock_sina_cash_flow_data,
+            }
+            monkeypatch.setattr("akshare.stock_financial_report_sina", lambda stock, symbol: reports[symbol]())
+
     def test_get_financial_statement_basic(self):
         """Test basic financial statement retrieval."""
         from akshare_one import get_income_statement
 
-        try:
-            df = get_income_statement(symbol="600600", source="sina")
-            assert isinstance(df, pd.DataFrame)
-        except Exception:
-            pass
+        df = get_income_statement(symbol="600600", source="sina")
+        assert isinstance(df, pd.DataFrame)
 
     def test_get_financial_statement_with_date(self):
         """Test financial statement retrieval with date."""
         from akshare_one import get_income_statement
 
-        try:
-            df = get_income_statement(symbol="600600")
-            if not df.empty and "report_date" in df.columns:
-                assert len(df) >= 1
-        except Exception:
-            pass
+        df = get_income_statement(symbol="600600")
+        assert "report_date" in df.columns
+        assert len(df) >= 1
 
     def test_get_balance_sheet_basic(self):
         """Test basic balance sheet retrieval."""
         from akshare_one import get_balance_sheet
 
-        try:
-            df = get_balance_sheet(symbol="600600")
-            assert isinstance(df, pd.DataFrame)
-        except Exception:
-            pass
+        df = get_balance_sheet(symbol="600600")
+        assert isinstance(df, pd.DataFrame)
 
     def test_get_income_statement_basic(self):
         """Test basic income statement retrieval."""
         from akshare_one import get_income_statement
 
-        try:
-            df = get_income_statement(symbol="600600")
-            assert isinstance(df, pd.DataFrame)
-        except Exception:
-            pass
+        df = get_income_statement(symbol="600600")
+        assert isinstance(df, pd.DataFrame)
 
     def test_get_cash_flow_statement_basic(self):
         """Test basic cash flow statement retrieval."""
         from akshare_one import get_cash_flow
 
-        try:
-            df = get_cash_flow(symbol="600600")
-            assert isinstance(df, pd.DataFrame)
-        except Exception:
-            pass
+        df = get_cash_flow(symbol="600600")
+        assert isinstance(df, pd.DataFrame)
 
     def test_get_financial_indicator_basic(self):
         """Test basic financial indicator retrieval."""
         from akshare_one import get_financial_metrics
 
-        try:
-            df = get_financial_metrics(symbol="600600")
-            assert isinstance(df, pd.DataFrame)
-        except Exception:
-            pass
+        df = get_financial_metrics(symbol="600600")
+        assert isinstance(df, pd.DataFrame)
 
     def test_financial_statement_json_compatibility(self):
         """Test JSON compatibility of financial statements."""
         from akshare_one import get_income_statement
 
-        try:
-            df = get_income_statement(symbol="600600")
-            if not df.empty:
-                json_dict = df.to_dict()
-                assert isinstance(json_dict, dict)
-        except Exception:
-            pass
+        df = get_income_statement(symbol="600600")
+        if not df.empty:
+            json_dict = df.to_dict()
+            assert isinstance(json_dict, dict)
 
 
 class TestFinancialValueValidation:

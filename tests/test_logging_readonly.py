@@ -38,7 +38,7 @@ class TestLoggingReadOnlyEnvironment(unittest.TestCase):
 
     def test_setup_logging_default_no_file(self):
         """Test that setup_logging() defaults to enable_file=False."""
-        logger = setup_logging()
+        setup_logging()
 
         # Should have only console handler, not file handler
         root_logger = logging.getLogger("akshare_one")
@@ -49,15 +49,12 @@ class TestLoggingReadOnlyEnvironment(unittest.TestCase):
 
     def test_setup_logging_with_unwritable_directory(self):
         """Test that setup_logging() gracefully degrades when log directory is not writable."""
-        # Use a non-existent or unwritable path
-        unwritable_path = "/nonexistent/logs"
-
-        # Should emit warning but not crash
-        with self.assertWarns(RuntimeWarning):
-            logger = setup_logging(
-                log_dir=unwritable_path,
-                enable_file=True,
-            )
+        # An existing file is never a directory, including on Windows and as root.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            blocker = Path(tmpdir) / "logs"
+            blocker.touch()
+            with self.assertWarns(RuntimeWarning):
+                setup_logging(log_dir=str(blocker), enable_file=True)
 
         # Should have console handler as fallback
         root_logger = logging.getLogger("akshare_one")
@@ -116,49 +113,24 @@ class TestLoggingReadOnlyEnvironment(unittest.TestCase):
         logging.getLogger("akshare_one").handlers = []
 
         # Setup with unwritable directory
-        with self.assertWarns(RuntimeWarning):
-            logger = setup_logging(
-                log_dir="/nonexistent/path",
-                enable_file=True,
-            )
+        with patch.object(Path, "mkdir", side_effect=PermissionError("denied")), self.assertWarns(RuntimeWarning):
+            logger = setup_logging(log_dir="logs", enable_file=True)
 
         # Logger should still work
         with self.assertLogs("akshare_one", level="INFO"):
             logger.info("Test message after degradation")
 
     def test_temp_readonly_directory(self):
-        """Test with actual read-only directory."""
+        """Windows chmod cannot deny directory writes. Exercise a failed write probe."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            # Create a directory and make it read-only
-            readonly_dir = Path(tmpdir) / "readonly_logs"
-            readonly_dir.mkdir()
-
-            # Try to make it read-only (may not work on all systems)
-            try:
-                os.chmod(readonly_dir, 0o444)
-
-                # Attempt setup_logging with this directory
-                try:
-                    with self.assertWarns(RuntimeWarning):
-                        logger = setup_logging(
-                            log_dir=str(readonly_dir),
-                            enable_file=True,
-                        )
-                except PermissionError:
-                    # If permission check fails, should still have console handler
-                    root_logger = logging.getLogger("akshare_one")
-                    handler_types = [type(h).__name__ for h in root_logger.handlers]
-                    self.assertIn("StreamHandler", handler_types)
-
-                # Logger should work
-                self.assertIsNotNone(logger)
-
-            finally:
-                # Restore permissions for cleanup
-                try:
-                    os.chmod(readonly_dir, 0o755)
-                except OSError:
-                    pass
+            with (
+                patch.object(Path, "touch", side_effect=PermissionError("denied")) as write_probe,
+                self.assertWarns(RuntimeWarning),
+            ):
+                logger = setup_logging(log_dir=tmpdir, enable_file=True)
+            write_probe.assert_called_once()
+            self.assertTrue(logger.handlers)
+            self.assertFalse(any(isinstance(handler, logging.FileHandler) for handler in logger.handlers))
 
 
 if __name__ == "__main__":

@@ -139,6 +139,8 @@ class TestNamingRules:
         assert rules.validate_field_name('amount', FieldType.AMOUNT) is True  # Simple 'amount' is valid
         assert rules.validate_field_name('price', FieldType.AMOUNT) is True  # Price aliases
         
+        assert rules.validate_field_name("close_price", FieldType.AMOUNT) is True
+
         # Invalid amount fields
         assert rules.validate_field_name('BuyAmount', FieldType.AMOUNT) is False  # CamelCase invalid
         assert rules.validate_field_name('amount123', FieldType.AMOUNT) is False  # Numbers invalid
