@@ -125,6 +125,7 @@ class TestRestrictedMissingBranches:
         mock_release.return_value = mock_data
 
         result = provider.get_restricted_release(None, "2024-01-01", "2024-12-31")
+        mock_release.assert_called_once_with(start_date="20240101", end_date="20241231")
         assert result["release_date"].iloc[0] == ""
         assert result["release_shares"].iloc[0] == 0.0
         assert result["release_value"].iloc[0] == 0.0
@@ -136,5 +137,13 @@ class TestRestrictedMissingBranches:
         mock_release.return_value = mock_data
 
         result = provider.get_restricted_release_calendar("2024-01-01", "2024-12-31")
+        mock_release.assert_called_once_with(start_date="20240101", end_date="20241231")
         assert result["date"].iloc[0] == "2024-01-15"
         assert result["total_release_value"].iloc[0] == 150000000.0
+
+    @patch("akshare.stock_restricted_release_queue_em")
+    def test_single_stock_market_value(self, mock_release, provider):
+        mock_release.return_value = pd.DataFrame({"解禁时间": ["2026-01-07"], "实际解禁数量市值": [12345.0]})
+        result = provider.get_restricted_release("600000", "2026-01-01", "2026-01-31")
+        mock_release.assert_called_once_with(symbol="600000")
+        assert result["release_value"].tolist() == [12345.0]

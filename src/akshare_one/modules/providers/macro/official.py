@@ -115,7 +115,8 @@ class OfficialMacroProvider(MacroProvider):
             elif pmi_type == "non_manufacturing":
                 raw_df = ak.macro_china_non_man_pmi()
             else:  # caixin
-                raw_df = ak.macro_china_cx_pmi()
+                # AKShare exposes the Caixin manufacturing final release under this name.
+                raw_df = ak.macro_china_cx_pmi_yearly()
 
             if raw_df.empty:
                 return self.create_empty_dataframe(["date", "pmi_value", "yoy", "mom"])
@@ -160,8 +161,8 @@ class OfficialMacroProvider(MacroProvider):
                 yoy_col = "非制造业-同比增长" if "非制造业-同比增长" in raw_df.columns else None
                 standardized["yoy"] = pd.to_numeric(raw_df[yoy_col], errors="coerce") if yoy_col else None
             else:  # caixin
-                pmi_col = "指数" if "指数" in raw_df.columns else raw_df.columns[1]
-                standardized["pmi_value"] = pd.to_numeric(raw_df[pmi_col], errors="coerce")
+                # The report contains forecasts and the prior value alongside the actual reading.
+                standardized["pmi_value"] = pd.to_numeric(raw_df["今值"], errors="coerce")
                 standardized["yoy"] = None
 
             # MoM is typically not provided in raw data, set to None
@@ -471,16 +472,16 @@ class OfficialMacroProvider(MacroProvider):
             if raw_df.empty:
                 return self.create_empty_dataframe(["date", "total_scale", "yoy", "mom", "new_rmb_loans"])
 
-            # Standardize the data
+            # MOFCOM reports YYYYMM. Normalize both string and integer months, preserving ISO dates.
+            months = raw_df["月份"].astype(str).str.strip().str.replace(r"^(\d{4})(\d{2})$", r"\1-\2-01", regex=True)
+            total_col = "社会融资规模增量" if "社会融资规模增量" in raw_df else "社会融资规模增量(亿元)"
+            loans_col = "其中-人民币贷款" if "其中-人民币贷款" in raw_df else "新增人民币贷款(亿元)"
             standardized = pd.DataFrame()
-            standardized["date"] = pd.to_datetime(raw_df["月份"]).dt.strftime("%Y-%m-%d")
-            standardized["total_scale"] = raw_df["社会融资规模增量(亿元)"].astype(float)
-            # YoY and MoM are typically not provided in raw data, set to None
+            standardized["date"] = pd.to_datetime(months, format="%Y-%m-%d").dt.strftime("%Y-%m-%d")
+            standardized["total_scale"] = raw_df[total_col].astype(float)
             standardized["yoy"] = None
             standardized["mom"] = None
-            # Handle new_rmb_loans column - use pd.to_numeric for safe conversion
-            new_loans_col = raw_df.get("新增人民币贷款(亿元)", 0.0)
-            standardized["new_rmb_loans"] = pd.to_numeric(new_loans_col, errors="coerce")
+            standardized["new_rmb_loans"] = pd.to_numeric(raw_df[loans_col], errors="coerce")
 
             # Filter by date range
             mask = (standardized["date"] >= start_date) & (standardized["date"] <= end_date)

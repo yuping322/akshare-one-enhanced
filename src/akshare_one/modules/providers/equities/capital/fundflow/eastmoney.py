@@ -5,6 +5,7 @@ This module implements the fund flow data provider using Eastmoney as the data s
 """
 
 import pandas as pd
+import requests
 
 from ......akshare_compat import call_akshare
 from .base import FundFlowFactory, FundFlowProvider
@@ -44,15 +45,23 @@ class EastmoneyFundFlowProvider(FundFlowProvider):
         self.validate_symbol(symbol)
         self.validate_date_range(start_date, end_date)
 
+        import akshare as ak
+
+        market = "sh" if symbol.startswith("6") else "sz"
+        # The adapter suppresses upstream exceptions. Its similarly named
+        # stock_fund_flow_individual fallback is a THS ranking across stocks.
         try:
-            market = "sh" if symbol.startswith("6") else "sz"
-            # Use adapter to call akshare (handles function drift)
-            raw_df = call_akshare(
-                "stock_individual_fund_flow",
-                stock=symbol,
-                market=market,
-                fallback_func="stock_fund_flow_individual",  # Fallback for older versions
-            )
+            raw_df = ak.stock_individual_fund_flow(stock=symbol, market=market)
+        except (requests.ConnectionError, requests.Timeout) as first_error:
+            self.logger.warning("Eastmoney fund flow for %s disconnected, retrying once: %s", symbol, first_error)
+            try:
+                raw_df = ak.stock_individual_fund_flow(stock=symbol, market=market)
+                if raw_df.empty:
+                    raise ValueError("empty history on retry")
+            except Exception as retry_error:
+                raise RuntimeError(
+                    f"Failed to fetch stock fund flow data for {symbol}: {first_error}. Retry failed: {retry_error}"
+                ) from first_error
         except Exception as e:
             self.logger.error(f"Failed to fetch stock fund flow for {symbol}: {e}")
             raise RuntimeError(f"Failed to fetch stock fund flow data: {str(e)}") from e

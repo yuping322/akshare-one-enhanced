@@ -5,10 +5,61 @@ This module implements the margin financing data provider using Eastmoney as the
 It wraps akshare functions and standardizes the output format.
 """
 
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
 import pandas as pd
 
 from ......constants import SYMBOL_ZFILL_WIDTH
 from .base import MarginFactory, MarginProvider
+
+_DETAIL_COLUMNS = [
+    "date",
+    "symbol",
+    "name",
+    "margin_balance",
+    "margin_buy",
+    "short_balance",
+    "short_sell_volume",
+    "total_balance",
+]
+
+
+def _margin_details(frame: pd.DataFrame, day: str, symbol: str | None) -> pd.DataFrame:
+    """Normalize exchange detail rows without turning missing amounts into zeros."""
+    code = next((c for c in ("标的证券代码", "证券代码", "标的代码") if c in frame), None)
+    name = next((c for c in ("标的证券简称", "证券简称", "标的简称", "股票简称") if c in frame), None)
+    if name is None or "融资余额" not in frame:
+        raise ValueError("Expected security-level margin details with a name and financing balance")
+    result = pd.DataFrame(index=frame.index)
+    if "信用交易日期" in frame:
+        result["date"] = pd.to_datetime(frame["信用交易日期"].astype(str)).dt.strftime("%Y-%m-%d")
+    else:
+        result["date"] = day
+    if code is not None:
+        codes = frame[code].astype("string").str.strip().str.zfill(SYMBOL_ZFILL_WIDTH)
+        if not codes.str.fullmatch(r"[0-9]{6}", na=False).all():
+            raise ValueError("Invalid security code in margin details")
+        result["symbol"] = codes.astype(str)
+    elif symbol and name == "股票简称" and "信用交易日期" in frame:
+        # Legacy symbol-specific time series did not repeat the code.
+        result["symbol"] = symbol
+    else:
+        raise ValueError("Missing security code in margin details")
+    result["name"] = frame[name]
+    for column, field in (
+        ("融资余额", "margin_balance"),
+        ("融资买入额", "margin_buy"),
+        ("融券余额", "short_balance"),
+        ("融券卖出量", "short_sell_volume"),
+    ):
+        # SSE reports 融券余量 in shares, which is not a monetary balance.
+        result[field] = pd.to_numeric(frame[column]).astype(float) if column in frame else float("nan")
+    if "融资融券余额" in frame:
+        result["total_balance"] = pd.to_numeric(frame["融资融券余额"]).astype(float)
+    else:
+        result["total_balance"] = result["margin_balance"] + result["short_balance"]
+    return result.loc[result["symbol"] == symbol] if symbol else result
 
 
 @MarginFactory.register("eastmoney")
@@ -38,7 +89,7 @@ class EastmoneyMarginProvider(MarginProvider):
 
     def get_margin_data(self, symbol: str | None, start_date: str, end_date: str) -> pd.DataFrame:
         """
-        Get margin financing data from Eastmoney.
+        Get stock-level margin details for the last eligible weekday in the range.
 
         This method wraps akshare margin financing functions and standardizes
         the output format.
@@ -74,135 +125,33 @@ class EastmoneyMarginProvider(MarginProvider):
         try:
             import akshare as ak
 
+            # Both exchange detail APIs return one session, published on T+1.
+            yesterday = datetime.now(ZoneInfo("Asia/Shanghai")).date() - timedelta(days=1)
+            session = min(date.fromisoformat(end_date), yesterday)
+            while session.weekday() >= 5:
+                session -= timedelta(days=1)
+            if session.isoformat() < start_date:
+                return self.create_empty_dataframe(_DETAIL_COLUMNS)
+
+            day = session.strftime("%Y%m%d")
             if symbol:
-                # Get margin data for a specific stock
-                # Determine market based on symbol
-                market = "sse" if symbol.startswith("6") else "szse"
-
-                if market == "sse":
-                    # akshare function: stock_margin_detail_sse(date: str = '20230922')
-                    # 使用最近的交易日期
-                    from datetime import datetime
-
-                    trade_date = datetime.now().strftime("%Y%m%d")
-                    try:
-                        raw_df = ak.stock_margin_detail_sse(date=trade_date)
-                    except ValueError as e:
-                        if "Length mismatch" in str(e):
-                            raw_df = pd.DataFrame()
-                        else:
-                            raise
-                    # 过滤指定股票
-                    if not raw_df.empty and "标的证券代码" in raw_df.columns:
-                        raw_df = raw_df[raw_df["标的证券代码"] == symbol]
-                else:
-                    # akshare function: stock_margin_detail_szse(date: str = "20230922")
-                    # 使用最近的交易日期
-                    from datetime import datetime
-
-                    trade_date = datetime.now().strftime("%Y%m%d")
-                    try:
-                        raw_df = ak.stock_margin_detail_szse(date=trade_date)
-                    except ValueError as e:
-                        if "Length mismatch" in str(e):
-                            raw_df = pd.DataFrame()
-                        else:
-                            raise
-                    # 过滤指定股票
-                    if not raw_df.empty and "标的证券代码" in raw_df.columns:
-                        raw_df = raw_df[raw_df["标的证券代码"] == symbol]
-
-                if raw_df.empty:
-                    return self.create_empty_dataframe(
-                        [
-                            "date",
-                            "symbol",
-                            "name",
-                            "margin_balance",
-                            "margin_buy",
-                            "short_balance",
-                            "short_sell_volume",
-                            "total_balance",
-                        ]
-                    )
-
-                # Standardize the data
-                standardized = pd.DataFrame()
-                standardized["date"] = pd.to_datetime(raw_df["信用交易日期"]).dt.strftime("%Y-%m-%d")
-                standardized["symbol"] = symbol.zfill(SYMBOL_ZFILL_WIDTH)
-                standardized["name"] = raw_df["股票简称"].iloc[0] if "股票简称" in raw_df.columns else ""
-                standardized["margin_balance"] = raw_df["融资余额"].astype(float)
-                standardized["margin_buy"] = raw_df["融资买入额"].astype(float)
-
-                # Handle short selling columns (may not exist for all stocks)
-                if "融券余额" in raw_df.columns:
-                    standardized["short_balance"] = raw_df["融券余额"].astype(float)
-                else:
-                    standardized["short_balance"] = 0.0
-
-                if "融券卖出量" in raw_df.columns:
-                    standardized["short_sell_volume"] = raw_df["融券卖出量"].astype(float)
-                else:
-                    standardized["short_sell_volume"] = 0.0
-
-                # Calculate total balance
-                standardized["total_balance"] = standardized["margin_balance"] + standardized["short_balance"]
-
-                # Filter by date range
-                mask = (standardized["date"] >= start_date) & (standardized["date"] <= end_date)
-                result = standardized[mask].reset_index(drop=True)
-
+                fetch = ak.stock_margin_detail_sse if symbol.startswith("6") else ak.stock_margin_detail_szse
+                frames = [fetch(date=day)]
             else:
-                # Get margin data for all stocks
-                # akshare function: stock_margin_underlying_info_szse(date: str = "20240101")
-                # Note: Only Shenzhen has this function, Shanghai doesn't have a similar one
-                from datetime import datetime
-
-                # Use end_date as the query date
-                date_str = end_date.replace("-", "")
-                raw_df = ak.stock_margin_underlying_info_szse(date=date_str)
-
-                if raw_df.empty:
-                    return self.create_empty_dataframe(
-                        [
-                            "date",
-                            "symbol",
-                            "name",
-                            "margin_balance",
-                            "margin_buy",
-                            "short_balance",
-                            "short_sell_volume",
-                            "total_balance",
-                        ]
-                    )
-
-                # Standardize the data
-                standardized = pd.DataFrame()
-                standardized["date"] = end_date
-                standardized["symbol"] = raw_df["标的代码"].astype(str).str.zfill(SYMBOL_ZFILL_WIDTH)
-                standardized["name"] = raw_df["标的简称"].astype(str)
-
-                # Map columns based on available data
-                if "融资余额" in raw_df.columns:
-                    standardized["margin_balance"] = raw_df["融资余额"].astype(float)
+                # Older adapters provided balances. Current SZSE eligibility
+                # records contain only flags and cannot stand in for trades.
+                info = ak.stock_margin_underlying_info_szse(date=day)
+                if "融资余额" in info:
+                    frames = [info]
                 else:
-                    standardized["margin_balance"] = 0.0
+                    frames = [ak.stock_margin_detail_sse(date=day), ak.stock_margin_detail_szse(date=day)]
 
-                # Margin buy amount may not be available in summary data
-                standardized["margin_buy"] = 0.0
-
-                if "融券余额" in raw_df.columns:
-                    standardized["short_balance"] = raw_df["融券余额"].astype(float)
-                else:
-                    standardized["short_balance"] = 0.0
-
-                standardized["short_sell_volume"] = 0.0
-                standardized["total_balance"] = standardized["margin_balance"] + standardized["short_balance"]
-
-                result = standardized
-
-            # Ensure JSON compatibility
-            return self.ensure_json_compatible(result)
+            parts = [_margin_details(frame, session.isoformat(), symbol) for frame in frames if not frame.empty]
+            if not parts:
+                return self.create_empty_dataframe(_DETAIL_COLUMNS)
+            result = pd.concat(parts, ignore_index=True)
+            result = result.loc[result["date"].between(start_date, end_date)]
+            return self.ensure_json_compatible(result.reset_index(drop=True))
 
         except Exception as e:
             raise RuntimeError(f"Failed to fetch margin financing data: {e}") from e
@@ -244,8 +193,6 @@ class EastmoneyMarginProvider(MarginProvider):
             if market in ["sh", "all"]:
                 # Get Shanghai market data
                 # 使用最近的交易日期而不是start_date
-                from datetime import datetime
-
                 trade_date = datetime.now().strftime("%Y%m%d")
                 try:
                     raw_df_sh = ak.stock_margin_sse(start_date=trade_date, end_date=trade_date)

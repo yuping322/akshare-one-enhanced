@@ -80,10 +80,10 @@ class EastMoneyClient:
             "invt": "2",
             "fltt": "2",
             "fields": (
-                "f43,f57,f58,f169,f170,f46,f60,f44,f51,f168,f47,f164,f163,f116,f60,f45,f52,f50,f48,f167,f117,f71,f161,f49,f530"
+                "f43,f57,f58,f86,f169,f170,f46,f60,f44,f51,f168,f47,f164,f163,f116,f60,f45,f52,f50,f48,f167,f117,f71,f161,f49,f530"
             ),
             "secid": secid,
         }
-        response = self.session.get(url, params=params)
+        response = self.session.get(url, params=params, timeout=(5, 10))
         response.raise_for_status()
         return response.json()

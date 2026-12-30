@@ -109,6 +109,8 @@ class EastmoneyRestrictedReleaseProvider(RestrictedReleaseProvider):
 
                 if "解禁市值" in raw_df.columns:
                     standardized["release_value"] = raw_df["解禁市值"].astype(float)
+                elif "实际解禁数量市值" in raw_df.columns:
+                    standardized["release_value"] = raw_df["实际解禁数量市值"].astype(float)
                 elif "实际解禁市值" in raw_df.columns:
                     standardized["release_value"] = raw_df["实际解禁市值"].astype(float)
                 else:
@@ -137,11 +139,10 @@ class EastmoneyRestrictedReleaseProvider(RestrictedReleaseProvider):
                     result = standardized
 
             else:
-                # Get restricted release data for all stocks
-                # akshare function: stock_restricted_release_summary_em(date: str = "20240101")
-                # We need to fetch data for the date range
-                # For simplicity, we'll use the detail function which returns all upcoming releases
-                raw_df = ak.stock_restricted_release_detail_em()
+                # AKShare defaults to a fixed two-year window unrelated to the request.
+                raw_df = ak.stock_restricted_release_detail_em(
+                    start_date=start_date.replace("-", ""), end_date=end_date.replace("-", "")
+                )
 
                 if raw_df.empty:
                     return self.create_empty_dataframe(
@@ -233,7 +234,9 @@ class EastmoneyRestrictedReleaseProvider(RestrictedReleaseProvider):
             import akshare as ak
 
             # Get detailed release data and aggregate by date
-            raw_df = ak.stock_restricted_release_detail_em()
+            raw_df = ak.stock_restricted_release_detail_em(
+                start_date=start_date.replace("-", ""), end_date=end_date.replace("-", "")
+            )
 
             if raw_df.empty:
                 return self.create_empty_dataframe(["date", "release_stock_count", "total_release_value"])
