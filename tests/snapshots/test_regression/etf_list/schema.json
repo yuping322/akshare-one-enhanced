@@ -1,0 +1,13 @@
+{
+  "column_count": 3,
+  "columns": [
+    "name",
+    "symbol",
+    "type"
+  ],
+  "types": {
+    "name": "str",
+    "symbol": "str",
+    "type": "str"
+  }
+}

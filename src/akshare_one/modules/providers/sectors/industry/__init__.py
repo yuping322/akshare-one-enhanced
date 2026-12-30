@@ -17,7 +17,7 @@ def get_industry_list(
     row_filter: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
     """Get industry sector list."""
-    from .....http_client import apply_data_filter
+    from ....core.base import apply_data_filter
 
     if isinstance(source, list) or source is None:
         from .....modules.core.router import MultiSourceRouter
@@ -44,7 +44,7 @@ def get_industry_stocks(
     row_filter: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
     """Get stocks in an industry sector."""
-    from .....http_client import apply_data_filter
+    from ....core.base import apply_data_filter
 
     if isinstance(source, list) or source is None:
         from .....modules.core.router import MultiSourceRouter

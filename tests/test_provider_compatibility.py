@@ -118,3 +118,29 @@ def test_st_snapshot_contract_through_provider_and_mcp(monkeypatch):
     assert payload == json.loads(snapshot.to_json(orient="records"))
     filtered = json.loads(mcp_get_st_delist_data.fn(symbol="000001"))
     assert filtered == [record for record in payload if record["symbol"] == "000001"]
+
+
+def test_sector_calls_apply_filters_after_provider_lookup(monkeypatch):
+    import pandas as pd
+
+    from akshare_one.modules.concept import get_concept_list, get_concept_stocks
+    from akshare_one.modules.industry import get_industry_list, get_industry_stocks
+
+    names = pd.DataFrame({"板块名称": ["人工智能", "银行"], "板块代码": ["BK1111", "BK2222"]})
+    stocks = pd.DataFrame({"代码": ["600000", "600001"], "名称": ["示例一", "示例二"]})
+    concept = Mock(return_value=stocks.copy())
+    industry = Mock(return_value=stocks.copy())
+    monkeypatch.setattr("akshare.stock_board_concept_name_em", lambda: names.copy())
+    monkeypatch.setattr("akshare.stock_board_industry_name_em", lambda: names.copy())
+    monkeypatch.setattr("akshare.stock_board_concept_cons_em", concept)
+    monkeypatch.setattr("akshare.stock_board_industry_cons_em", industry)
+
+    for catalog in (get_concept_list, get_industry_list):
+        assert len(catalog(row_filter={"top_n": 1})) == 1
+    concept_df = get_concept_stocks(concept_id="人工智能", columns=["symbol"])
+    industry_df = get_industry_stocks(industry="银行", columns=["symbol"])
+    concept.assert_called_once_with(symbol="人工智能")
+    industry.assert_called_once_with(symbol="银行")
+    for result in (concept_df, industry_df):
+        assert list(result.columns) == ["symbol"]
+        assert result["symbol"].tolist() == ["600000", "600001"]

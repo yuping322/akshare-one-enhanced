@@ -69,7 +69,7 @@ class TestConceptModule:
         from akshare_one.modules.concept import get_concept_stocks
 
         # Test with a popular concept
-        df = get_concept_stocks(concept="人工智能")
+        df = get_concept_stocks(concept_id="人工智能")
         assert isinstance(df, pd.DataFrame)
         # May be empty if concept not found
 

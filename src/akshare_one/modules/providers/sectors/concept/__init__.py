@@ -14,7 +14,7 @@ def get_concept_list(
     row_filter: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
     """Get concept sector list."""
-    from .....http_client import apply_data_filter
+    from ....core.base import apply_data_filter
 
     if isinstance(source, list) or source is None:
         from .....modules.core.router import MultiSourceRouter
@@ -41,7 +41,7 @@ def get_concept_stocks(
     row_filter: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
     """Get stocks in a concept sector."""
-    from .....http_client import apply_data_filter
+    from ....core.base import apply_data_filter
 
     provider = ConceptFactory.get_provider(source=source, concept_id=concept_id)
     df = provider.get_concept_stocks(concept_id)

@@ -9,17 +9,20 @@ Update snapshots: pytest tests/test_regression.py --snapshot-update
 """
 
 import json
-import pandas as pd
-import pytest
+from pathlib import Path
 from typing import Any
 
+import pandas as pd
+import pytest
+
 from akshare_one import (
-    get_etf_list,
     get_bond_list,
+    get_etf_list,
     get_futures_main_contracts,
     get_index_list,
     get_stock_valuation,
 )
+from akshare_one.modules.etf import get_etf_realtime_data
 
 
 @pytest.fixture
@@ -106,9 +109,7 @@ class DataFrameSnapshot:
 
         # Check column count
         if len(df.columns) != schema["column_count"]:
-            errors.append(
-                f"Column count mismatch: expected {schema['column_count']}, got {len(df.columns)}"
-            )
+            errors.append(f"Column count mismatch: expected {schema['column_count']}, got {len(df.columns)}")
 
         # Check types for common columns
         common_cols = expected_cols & actual_cols
@@ -137,35 +138,51 @@ class DataFrameSnapshot:
 # ==================== ETF Snapshot Tests ====================
 
 
-@pytest.mark.integration
+@pytest.fixture(params=["sample", pytest.param("live", marks=pytest.mark.integration)])
+def etf_market(request, monkeypatch):
+    """Use the same ETF schema for offline and live checks."""
+    if request.param == "sample":
+
+        def quotes():
+            return pd.DataFrame(
+                {
+                    "代码": ["510300", "511010"],
+                    "名称": ["300ETF", "国债ETF"],
+                }
+            )
+
+        monkeypatch.setattr("akshare.fund_etf_spot_em", quotes)
+
+
+@pytest.mark.usefixtures("etf_market")
 class TestETFRegression:
-    """Regression tests for ETF API."""
+    """Check the whole list and one equity and one bond ETF via the public row filter."""
+
+    @staticmethod
+    def check_list(snapshot, symbol=None):
+        filters = {"query": f"symbol == '{symbol}'"} if symbol else None
+        df = get_etf_list(fund_type="etf" if symbol else "all", source="eastmoney", row_filter=filters)
+        assert not df.empty
+        assert df["symbol"].str.fullmatch(r"\d{6}", na=False).all()
+        assert df["name"].notna().all()
+        assert df["type"].isin({"etf", "lof", "reits"}).all()
+        if symbol:
+            assert df["symbol"].tolist() == [symbol]
+            assert df["type"].tolist() == ["etf"]
+        # The count and first three quotes change daily. Snapshot the documented schema.
+        schema = DataFrameSnapshot.extract_schema(df)
+        contract = {key: schema[key] for key in ("columns", "column_count", "types")}
+        snapshot.snapshot_dir = Path(__file__).parent / "snapshots" / "test_regression" / "etf_list"
+        snapshot.assert_match(json.dumps(contract, indent=2, sort_keys=True), "schema.json")
 
     def test_etf_list_schema(self, snapshot):
-        """Test ETF list maintains consistent schema."""
-        df = get_etf_list(category="all", source="eastmoney")
-
-        schema = DataFrameSnapshot.extract_schema(df)
-        snapshot.assert_match(json.dumps(schema, indent=2, ensure_ascii=False), "etf_list_schema.json")
-
-        # Also validate structure even when not updating snapshot
-        if not df.empty:
-            assert "symbol" in df.columns, "ETF list must have 'symbol' column"
-            assert len(df) > 0, "ETF list should not be empty"
+        self.check_list(snapshot)
 
     def test_etf_list_stock_category(self, snapshot):
-        """Test stock ETF list schema."""
-        df = get_etf_list(category="stock", source="eastmoney")
-
-        schema = DataFrameSnapshot.extract_schema(df)
-        snapshot.assert_match(json.dumps(schema, indent=2, ensure_ascii=False), "etf_list_stock_schema.json")
+        self.check_list(snapshot, "510300")
 
     def test_etf_list_bond_category(self, snapshot):
-        """Test bond ETF list schema."""
-        df = get_etf_list(category="bond", source="eastmoney")
-
-        schema = DataFrameSnapshot.extract_schema(df)
-        snapshot.assert_match(json.dumps(schema, indent=2, ensure_ascii=False), "etf_list_bond_schema.json")
+        self.check_list(snapshot, "511010")
 
 
 # ==================== Bond Snapshot Tests ====================
@@ -272,16 +289,11 @@ class TestDataTypeValidation:
 
     def test_etf_numeric_fields(self):
         """Test ETF numeric fields are proper types."""
-        df = get_etf_list(category="all", source="eastmoney")
+        df = get_etf_realtime_data(source="eastmoney")
 
-        if not df.empty:
-            # Check numeric columns if present
-            numeric_cols = ["volume", "amount", "price"]
-            for col in numeric_cols:
-                if col in df.columns:
-                    # Should be numeric type (int or float)
-                    dtype = str(df[col].dtype)
-                    assert "int" in dtype or "float" in dtype, f"Column '{col}' should be numeric, got {dtype}"
+        assert not df.empty
+        for column in ("price", "volume", "amount"):
+            assert pd.api.types.is_numeric_dtype(df[column]), f"Expected numeric ETF {column}"
 
     def test_bond_numeric_fields(self):
         """Test bond numeric fields are proper types."""
@@ -315,14 +327,11 @@ class TestValueRanges:
 
     def test_etf_price_range(self):
         """Test ETF prices are within reasonable range."""
-        df = get_etf_list(category="all", source="eastmoney")
+        df = get_etf_realtime_data(source="eastmoney")
 
-        if not df.empty and "price" in df.columns:
-            # ETF prices should be positive and reasonable (0.01 to 10000)
-            prices = df["price"].dropna()
-            if len(prices) > 0:
-                assert all(prices >= 0), "ETF prices should be non-negative"
-                assert all(prices <= 100000), "ETF prices should be below 100000 (reasonable upper bound)"
+        prices = df["price"].dropna()
+        assert not prices.empty
+        assert prices.between(0, 100000).all()
 
     def test_bond_price_range(self):
         """Test bond prices are within reasonable range."""
