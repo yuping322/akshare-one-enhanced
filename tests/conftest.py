@@ -383,6 +383,10 @@ def market_apis(request, monkeypatch):
     def bonds():
         return pd.DataFrame({"债券代码": ["113050"], "债券简称": ["Sample"], "现价": [101.5]})
 
+    def jsl_bonds():
+        return pd.DataFrame({"代码": ["113050"], "转债名称": ["Sample"], "现价": [101.5]})
+
+    monkeypatch.setattr("akshare.bond_cb_jsl", jsl_bonds)
     monkeypatch.setattr("akshare.bond_zh_cov", bonds)
     monkeypatch.setattr("akshare.bond_zh_hs_cov_daily", daily)
     monkeypatch.setattr("akshare.stock_value_em", quote)
