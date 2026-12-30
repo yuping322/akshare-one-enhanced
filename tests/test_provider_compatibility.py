@@ -55,3 +55,45 @@ def test_tushare_authentication_does_not_write_global_credentials(monkeypatch):
         assert client._pro is fake
         pro_api.assert_called_once_with(token="test-only")
         set_token.assert_not_called()
+
+
+def test_mcp_fundflow_exports():
+    import akshare_one
+    from akshare_one.modules.providers.equities.capital import fundflow
+
+    assert akshare_one.get_sector_fund_flow is fundflow.get_sector_fund_flow
+    assert akshare_one.get_main_fund_flow_rank is fundflow.get_main_fund_flow_rank
+
+
+def test_daily_provider_ranges(monkeypatch):
+    import pandas as pd
+
+    from akshare_one.modules.disclosure import get_disclosure_news
+    from akshare_one.modules.limitup import get_limit_up_stats
+
+    expected = pd.date_range("2024-01-01", "2024-01-31").strftime("%Y%m%d").tolist()
+    up = Mock(return_value=pd.DataFrame({"打开次数": [1, 0]}))
+    down = Mock(return_value=pd.DataFrame({"代码": ["600000"]}))
+    notices = Mock(return_value=pd.DataFrame())
+    monkeypatch.setattr("akshare.stock_zt_pool_em", up)
+    monkeypatch.setattr("akshare.stock_zt_pool_dtgc_em", down)
+    monkeypatch.setattr("akshare.stock_notice_report", notices)
+
+    stats = get_limit_up_stats(start_date="2024-01-01", end_date="2024-01-31")
+    assert len(stats) == 31
+    assert stats["limit_up_count"].eq(2).all()
+    assert stats["limit_down_count"].eq(1).all()
+    assert stats["broken_rate"].eq(50).all()
+    result = get_disclosure_news(symbol="600000", start_date="2024-01-01", end_date="2024-01-31")
+    assert result.empty and "title" in result
+    for endpoint in (up, down, notices):
+        assert [call.kwargs["date"] for call in endpoint.call_args_list] == expected
+
+
+def test_mapping_precedence_is_independent_of_filesystem_order(monkeypatch):
+    from akshare_one.modules.core.field_mapping.field_mapper import FieldMapper
+
+    glob = Path.glob
+    monkeypatch.setattr(Path, "glob", lambda folder, pattern: reversed(sorted(glob(folder, pattern))))
+    mapping = FieldMapper().get_mapping("eastmoney", "fundflow", "主力净流入-净额")
+    assert mapping.standard_field == "main_net_inflow"

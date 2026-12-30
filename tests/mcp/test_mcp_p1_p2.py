@@ -132,22 +132,21 @@ class TestDisclosureMCP:
 
     @pytest.mark.timeout(180)  # 3 minutes for disclosure tests
     def test_get_disclosure_news_basic(self):
-        # Use a reasonable date range to avoid fetching too much data
-        start_date, end_date = get_recent_30_days()
-        df = disclosure_get_disclosure_news(start_date=start_date, end_date=end_date)
+        # AKShare fetches announcements one day at a time, with multiple pages per day.
+        day = (pd.Timestamp.now() - pd.offsets.BDay(1)).strftime("%Y-%m-%d")
+        df = disclosure_get_disclosure_news(start_date=day, end_date=day)
         assert isinstance(df, pd.DataFrame)
 
     @pytest.mark.timeout(300)  # 5 minutes for disclosure news with symbol
     def test_get_disclosure_news_with_symbol(self):
-        df = disclosure_get_disclosure_news(symbol="600000")
+        day = (pd.Timestamp.now() - pd.offsets.BDay(1)).strftime("%Y-%m-%d")
+        df = disclosure_get_disclosure_news(symbol="600000", start_date=day, end_date=day)
         assert isinstance(df, pd.DataFrame)
 
     @pytest.mark.timeout(300)  # 5 minutes for disclosure news with category
     def test_get_disclosure_news_with_category(self):
-        start_date, end_date = get_recent_30_days()
-        df = disclosure_get_disclosure_news(
-            symbol="600000", start_date=start_date, end_date=end_date, category="dividend"
-        )
+        day = (pd.Timestamp.now() - pd.offsets.BDay(1)).strftime("%Y-%m-%d")
+        df = disclosure_get_disclosure_news(symbol="600000", start_date=day, end_date=day, category="dividend")
         assert isinstance(df, pd.DataFrame)
 
     def test_get_dividend_data_basic(self):
@@ -269,23 +268,17 @@ class TestBlockDealMCP:
 
     def test_get_block_deal_summary_stock(self):
         start_date, end_date = get_recent_30_days()
-        df = blockdeal_get_block_deal_summary(
-            start_date=start_date, end_date=end_date, group_by="stock"
-        )
+        df = blockdeal_get_block_deal_summary(start_date=start_date, end_date=end_date, group_by="stock")
         assert isinstance(df, pd.DataFrame)
 
     def test_get_block_deal_summary_date(self):
         start_date, end_date = get_recent_30_days()
-        df = blockdeal_get_block_deal_summary(
-            start_date=start_date, end_date=end_date, group_by="date"
-        )
+        df = blockdeal_get_block_deal_summary(start_date=start_date, end_date=end_date, group_by="date")
         assert isinstance(df, pd.DataFrame)
 
     def test_get_block_deal_summary_broker(self):
         start_date, end_date = get_recent_30_days()
-        df = blockdeal_get_block_deal_summary(
-            start_date=start_date, end_date=end_date, group_by="broker"
-        )
+        df = blockdeal_get_block_deal_summary(start_date=start_date, end_date=end_date, group_by="broker")
         assert isinstance(df, pd.DataFrame)
 
 
@@ -525,7 +518,7 @@ class TestMCPToolWrappersP1P2:
         start_date, end_date = get_recent_30_days()
 
         test_cases = [
-            (mcp_get_disclosure_news, {"start_date": start_date, "end_date": end_date}),
+            (mcp_get_disclosure_news, {"start_date": end_date, "end_date": end_date}),
             (mcp_get_dividend_data, {"start_date": start_date, "end_date": end_date}),
             (mcp_get_repurchase_data, {"start_date": start_date, "end_date": end_date}),
             (mcp_get_st_delist_data, {"start_date": start_date, "end_date": end_date}),

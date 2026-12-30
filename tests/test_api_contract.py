@@ -241,7 +241,9 @@ class TestDisclosureContract:
         """Verify disclosure has required fields."""
         from akshare_one.modules.disclosure import get_disclosure_news
 
-        df = get_disclosure_news(symbol="600000")
+        # Without dates the provider attempts every day from 1970 through 2030.
+        day = (pd.Timestamp.now() - pd.offsets.BDay(1)).strftime("%Y-%m-%d")
+        df = get_disclosure_news(symbol="600000", start_date=day, end_date=day)
 
         if df.empty:
             pytest.skip("No disclosure data available")

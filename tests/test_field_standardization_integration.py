@@ -109,14 +109,14 @@ class TestFieldStandardizationIntegration:
         expected_fields = {
             "date": FieldType.DATE,
             "symbol": FieldType.SYMBOL,
-            "close_price": FieldType.AMOUNT,
+            "close": FieldType.AMOUNT,
             "pct_change": FieldType.RATE,
-            "fundflow_main_net_inflow": FieldType.NET_FLOW,
-            "fundflow_main_net_inflow_rate": FieldType.RATE,
-            "fundflow_super_large_net_inflow": FieldType.NET_FLOW,
-            "fundflow_large_net_inflow": FieldType.NET_FLOW,
-            "fundflow_medium_net_inflow": FieldType.NET_FLOW,
-            "fundflow_small_net_inflow": FieldType.NET_FLOW,
+            "main_net_inflow": FieldType.NET_FLOW,
+            "main_net_inflow_rate": FieldType.RATE,
+            "super_large_net_inflow": FieldType.NET_FLOW,
+            "large_net_inflow": FieldType.NET_FLOW,
+            "medium_net_inflow": FieldType.NET_FLOW,
+            "small_net_inflow": FieldType.NET_FLOW,
         }
 
         for field_name, expected_type in expected_fields.items():

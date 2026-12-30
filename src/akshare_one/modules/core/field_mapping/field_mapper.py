@@ -52,7 +52,9 @@ class FieldMapper:
             self._load_single_config(config_dir)
         else:
             # 目录，加载所有 JSON 文件
-            for config_file in config_dir.glob("*.json"):
+            # Later files override earlier mappings for the same (source, module).
+            # Avoid filesystem-dependent schemas when both fundflow configs exist.
+            for config_file in sorted(config_dir.glob("*.json")):
                 self._load_single_config(config_file)
 
         logger.info(f"Loaded {len(self.mappings)} mapping configurations")

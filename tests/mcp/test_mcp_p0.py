@@ -313,9 +313,10 @@ class TestLimitUpMCP:
 
     def test_get_limit_up_stats(self):
         """Test limit up statistics."""
-        end_date = datetime.now().strftime("%Y-%m-%d")
-        start_date = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
-        df = limitup_get_limit_up_stats(start_date=start_date, end_date=end_date)
+        # This endpoint makes two upstream calls per date. The offline range
+        # test verifies every day in a full month independently of rate limits.
+        day = (pd.Timestamp.now() - pd.offsets.BDay(1)).strftime("%Y-%m-%d")
+        df = limitup_get_limit_up_stats(start_date=day, end_date=day)
         assert isinstance(df, pd.DataFrame)
 
 
@@ -367,7 +368,7 @@ class TestMCPToolWrappers:
             (mcp_get_dragon_tiger_broker_stats, {"start_date": start_date, "end_date": end_date}),
             (mcp_get_limit_up_pool, {"date": today}),
             (mcp_get_limit_down_pool, {"date": today}),
-            (mcp_get_limit_up_stats, {"start_date": start_date, "end_date": end_date}),
+            (mcp_get_limit_up_stats, {"start_date": end_date, "end_date": end_date}),
         ]
 
         for tool, kwargs in test_cases:

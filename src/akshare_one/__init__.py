@@ -66,6 +66,8 @@ _LAZY_ENDPOINTS = {
     "get_northbound_holdings": "providers.equities.capital.northbound",
     "get_northbound_top_stocks": "providers.equities.capital.northbound",
     "get_stock_fund_flow": "providers.equities.capital.fundflow",
+    "get_sector_fund_flow": "providers.equities.capital.fundflow",
+    "get_main_fund_flow_rank": "providers.equities.capital.fundflow",
     "get_stock_valuation": "providers.equities.fundamentals.valuation",
 }
 
