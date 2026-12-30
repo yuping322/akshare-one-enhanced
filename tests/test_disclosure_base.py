@@ -4,7 +4,7 @@ Unit tests for DisclosureProvider base class.
 Tests the data standardization methods specific to disclosure data.
 """
 
-from src.akshare_one.modules.disclosure.base import DisclosureProvider
+from akshare_one.modules.disclosure.base import DisclosureProvider
 
 
 class TestDisclosureProviderStandardization:

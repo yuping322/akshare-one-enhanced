@@ -31,8 +31,7 @@ class GoldenSampleValidator:
         """
         self.module_name = module_name
         if samples_dir is None:
-            # Default to /tmp/akshare_one/tests/golden_samples/
-            samples_dir = Path("/tmp") / "akshare_one" / "tests" / "golden_samples"
+            samples_dir = Path(__file__).resolve().parents[1] / "golden_samples"
         self.samples_dir = samples_dir / module_name
         self.samples_dir.mkdir(parents=True, exist_ok=True)
 

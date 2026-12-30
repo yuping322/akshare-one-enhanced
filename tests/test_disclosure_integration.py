@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import pytest
 
-from src.akshare_one.modules.disclosure import (
+from akshare_one.modules.disclosure import (
     get_disclosure_news,
     get_dividend_data,
     get_repurchase_data,

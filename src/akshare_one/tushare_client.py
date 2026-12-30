@@ -39,8 +39,7 @@ class TushareClient:
 
             api_key = get_tushare_config().get_api_key()
             if api_key:
-                ts.set_token(api_key)
-                self._pro = ts.pro_api()
+                self._pro = ts.pro_api(token=api_key)
                 self.logger.info("Tushare Pro API initialized successfully")
         except ImportError:
             self.logger.error("tushare package not installed. Install with: pip install tushare")

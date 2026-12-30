@@ -4,24 +4,32 @@ Test Tushare integration.
 This test file demonstrates how to use Tushare as a data source.
 """
 
-import pytest
-import pandas as pd
+import os
 
-from akshare_one.tushare_config import set_tushare_api_key, get_tushare_api_key, has_tushare_api_key
-from akshare_one.tushare_client import get_tushare_client
+import pandas as pd
+import pytest
+
 from akshare_one.modules.financial import FinancialDataFactory
 from akshare_one.modules.historical import HistoricalDataFactory
+from akshare_one.tushare_client import get_tushare_client
+from akshare_one.tushare_config import get_tushare_api_key, has_tushare_api_key, set_tushare_api_key
 
 
-TUSHARE_API_KEY = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+@pytest.fixture(autouse=True)
+def setup_tushare(request, monkeypatch):
+    """Use a non-secret fixture for config checks and explicit credentials for live calls."""
+    from akshare_one.tushare_config import get_tushare_config
+    from akshare_one.tushare_client import TushareClient
 
+    monkeypatch.setattr(TushareClient, "_instance", None)
 
-@pytest.fixture(scope="module", autouse=True)
-def setup_tushare():
-    """Setup Tushare API key for all tests."""
-    set_tushare_api_key(TUSHARE_API_KEY)
-    assert has_tushare_api_key(), "Tushare API key should be set"
-    assert get_tushare_api_key() == TUSHARE_API_KEY, "API key should match"
+    key = os.getenv("TUSHARE_API_KEY")
+    if not key and request.node.get_closest_marker("integration"):
+        pytest.skip("live Tushare test requires TUSHARE_API_KEY")
+    monkeypatch.setattr(get_tushare_config(), "_api_key", None)
+    set_tushare_api_key(key or "test-key")
+    assert has_tushare_api_key()
+    assert get_tushare_api_key() == (key or "test-key")
 
 
 class TestTushareConfig:

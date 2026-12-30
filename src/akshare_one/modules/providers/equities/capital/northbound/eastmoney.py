@@ -8,7 +8,7 @@ import akshare as ak
 import numpy as np
 import pandas as pd
 
-from ..field_naming import FieldType
+from .....field_naming import FieldType
 from ......constants import SYMBOL_ZFILL_WIDTH
 from .base import NorthboundFactory, NorthboundProvider
 

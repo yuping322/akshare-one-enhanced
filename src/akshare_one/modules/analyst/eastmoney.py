@@ -1,28 +1,7 @@
-"""
-Eastmoney analyst data provider.
-"""
+"""Compatibility import for the canonical providers.equities.corporate_events.analyst.eastmoney module."""
 
-import pandas as pd
+import sys
 
-from .base import AnalystFactory, AnalystProvider
+from akshare_one.modules.providers.equities.corporate_events.analyst import eastmoney as _implementation
 
-
-@AnalystFactory.register("eastmoney")
-class EastmoneyAnalystProvider(AnalystProvider):
-    _API_MAP = {
-        "get_analyst_rank": {
-            "ak_func": "stock_analyst_rank_em",
-        },
-        "get_research_report": {
-            "ak_func": "stock_research_report_em",
-            "params": {"symbol": "symbol"},
-        },
-    }
-
-    def get_source_name(self) -> str:
-        return "eastmoney"
-
-    def fetch_data(self) -> pd.DataFrame:
-        return pd.DataFrame()
-
-EastmoneyAnalyst = EastmoneyAnalystProvider
+sys.modules[__name__] = _implementation

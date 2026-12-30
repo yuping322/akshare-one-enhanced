@@ -21,7 +21,14 @@ class LixingerETFProvider(ETFProvider):
     Provides fund info and holdings data.
     """
 
-    _API_MAP = {}
+    # Native endpoints have no AkShare callable.
+    _API_MAP = {
+        "get_etf_list": {"ak_func": None, "method": "get_fund_info"},
+        "get_etf_hist": {"ak_func": None, "endpoint": "cn/fund/candlestick"},
+        "get_etf_spot": {"ak_func": None},
+        "get_fund_manager": {"ak_func": None},
+        "get_fund_rating": {"ak_func": None},
+    }
 
     def _query_api_with_metrics(self, endpoint: str, params: dict) -> dict:
         start_time = time.time()

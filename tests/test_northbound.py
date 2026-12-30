@@ -774,7 +774,7 @@ class TestPublicFunctions:
         assert "symbol" in result.columns
         assert "holdings_shares" in result.columns
 
-    @patch("akshare.stock_hsgt_board_rank_em")
+    @patch("akshare.stock_hsgt_hold_stock_em")
     def test_get_northbound_top_stocks(self, mock_ak):
         """Test get_northbound_top_stocks function."""
         # Mock akshare response

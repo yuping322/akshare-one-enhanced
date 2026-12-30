@@ -1,34 +1,7 @@
-import time
+"""Compatibility import for the canonical providers.news.eastmoney module."""
 
-import akshare as ak
-import pandas as pd
+import sys
 
-from ....metrics.stats import get_stats_collector
-from ..cache import cache
-from .base import NewsDataFactory, NewsDataProvider
+from akshare_one.modules.providers.news import eastmoney as _implementation
 
-
-@NewsDataFactory.register("eastmoney")
-class EastmoneyNewsProvider(NewsDataProvider):
-    @cache(
-        "news_cache",
-        key=lambda self: f"eastmoney_news_{self.symbol}",
-    )
-    def get_news_data(self, columns: list | None = None, row_filter: dict | None = None) -> pd.DataFrame:
-        """获取东方财富个股新闻数据"""
-        start_time = time.time()
-
-        try:
-            raw_df = ak.stock_news_em(symbol=self.symbol)
-            result = self.standardize_and_filter(raw_df, "eastmoney", columns=columns, row_filter=row_filter)
-
-            duration_ms = (time.time() - start_time) * 1000
-            stats_collector = get_stats_collector()
-            stats_collector.record_request("eastmoney", duration_ms, True)
-
-            return result
-        except Exception as e:
-            duration_ms = (time.time() - start_time) * 1000
-            stats_collector = get_stats_collector()
-            stats_collector.record_request("eastmoney", duration_ms, False)
-            raise
+sys.modules[__name__] = _implementation

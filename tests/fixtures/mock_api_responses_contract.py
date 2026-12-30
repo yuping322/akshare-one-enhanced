@@ -101,9 +101,8 @@ def get_mock_financial_metrics_contract():
 @pytest.fixture
 def mock_hist_data_contract(mocker):
     """Mock historical data provider."""
-    # Mock EastMoneyDirectHistorical provider directly
     return mocker.patch(
-        "akshare_one.modules.historical.eastmoney_direct.EastMoneyDirectHistorical.get_hist_data",
+        "akshare_one.modules.historical.sina.SinaHistorical.get_hist_data",
         return_value=get_mock_hist_data_contract(),
     )
 
@@ -111,9 +110,8 @@ def mock_hist_data_contract(mocker):
 @pytest.fixture
 def mock_realtime_data_contract(mocker):
     """Mock realtime data provider."""
-    # Mock EastMoneyDirectRealtime provider directly
     return mocker.patch(
-        "akshare_one.modules.realtime.eastmoney_direct.EastMoneyDirectRealtime.get_current_data",
+        "akshare_one.modules.realtime.eastmoney.EastmoneyRealtimeProvider.get_current_data",
         return_value=get_mock_realtime_data_contract(),
     )
 
@@ -154,6 +152,6 @@ def mock_financial_metrics_contract(mocker):
     """Mock financial metrics provider."""
     # Mock financial metrics provider directly
     return mocker.patch(
-        "akshare_one.modules.financial.eastmoney_direct.EastmoneyDirectFinancialProvider.get_financial_metrics",
+        "akshare_one.modules.financial.sina.SinaFinancialReport.get_financial_metrics",
         return_value=get_mock_financial_metrics_contract(),
     )

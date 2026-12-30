@@ -7,7 +7,7 @@ import pytest
 from cachetools import TTLCache
 
 from akshare_one import get_basic_info
-from akshare_one.modules.cache import CACHE_CONFIG
+from akshare_one.cache import get_cache_manager
 
 
 class TestInfo(unittest.TestCase):
@@ -39,7 +39,8 @@ class TestInfo(unittest.TestCase):
     @pytest.mark.integration
     def test_cache(self):
         """测试缓存功能是否生效"""
-        cache = CACHE_CONFIG["info_cache"]
+        manager = get_cache_manager()
+        cache = manager.memory
         cache.clear()
 
         # 测试缓存命中
@@ -67,7 +68,7 @@ class TestInfo(unittest.TestCase):
         # 创建临时缓存并替换原缓存
         original_cache = cache
         temp_cache = TTLCache(maxsize=1000, ttl=1)
-        CACHE_CONFIG["info_cache"] = temp_cache
+        manager.memory = temp_cache
 
         # 填充缓存
         get_basic_info("600405")
@@ -80,7 +81,7 @@ class TestInfo(unittest.TestCase):
         get_basic_info("600405")
         self.assertEqual(temp_cache.currsize, expired_size)  # 缓存被替换，大小不变
 
-        CACHE_CONFIG["info_cache"] = original_cache
+        manager.memory = original_cache
 
 
 if __name__ == "__main__":

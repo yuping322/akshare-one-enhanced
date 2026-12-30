@@ -10,9 +10,9 @@ This file shows how to use the new stability features:
 """
 
 import pytest
+
 from tests.conftest import retry_on_failure
 from tests.utils.integration_helpers import flaky_test, integration_rate_limiter
-
 
 # ============================================================================
 # Example 1: Automatic Retry with pytest-rerunfailures
@@ -22,22 +22,12 @@ from tests.utils.integration_helpers import flaky_test, integration_rate_limiter
 class TestAutomaticRetryExample:
     """Tests that benefit from automatic retry mechanism."""
 
-    def test_simple_api_call(self):
-        """
-        This test will be automatically retried if it fails.
-        No special decorator needed - pytest-rerunfailures handles it.
-
-        Default: 2 retries with 1-second delay (configured in pyproject.toml)
-        """
-        # Simulate a test that might occasionally fail due to network issues
-        import random
-
-        # This test has a 10% chance of failure, demonstrating retry
-        if random.random() < 0.1:
-            pytest.fail("Simulated random failure - will be retried automatically")
-
-        # Normal test logic
-        assert True, "Test passed successfully"
+    @pytest.mark.flaky(reruns=1, reruns_delay=0)
+    def test_simple_api_call(self, request):
+        """Always exercise one plugin retry, independent of luck or global settings."""
+        if request.node.execution_count == 1:
+            pytest.fail("Simulated first-attempt failure")
+        assert request.node.execution_count == 2
 
 
 # ============================================================================
@@ -48,23 +38,20 @@ class TestAutomaticRetryExample:
 class TestManualRetryExample:
     """Tests with custom retry logic using retry_on_failure decorator."""
 
-    @retry_on_failure(max_retries=3, delay=2.0, exceptions=(ValueError, KeyError))
+    @retry_on_failure(max_retries=3, delay=0.0, exceptions=(ValueError, KeyError))
     def test_with_custom_retry(self):
         """
         This test uses custom retry decorator for specific exceptions.
 
         Features:
         - Max 3 retries (instead of default 2)
-        - 2-second delay (instead of default 1)
+        - No retry delay (instead of default 1)
         - Only retries on ValueError or KeyError
         """
-        import random
-
-        # Simulate occasional failure
-        if random.random() < 0.15:
-            raise ValueError("Simulated ValueError - will be retried")
-
-        assert True, "Test passed"
+        self.attempts = getattr(self, "attempts", 0) + 1
+        if self.attempts == 1:
+            raise ValueError("Simulated first-attempt failure")
+        assert self.attempts == 2
 
 
 # ============================================================================
@@ -79,7 +66,7 @@ class TestFlakyTestExample:
     They need special handling and more retries.
     """
 
-    @flaky_test(max_retries=5, retry_delay=3.0)
+    @flaky_test(max_retries=5, retry_delay=0.0)
     def test_known_flaky_api(self):
         """
         This test is marked as flaky and has custom retry logic.
@@ -87,16 +74,13 @@ class TestFlakyTestExample:
         Features:
         - Marked with @pytest.mark.flaky for documentation
         - Uses flaky_test decorator with 5 retries
-        - Longer retry delay (3 seconds)
+        - Zero delay for the deterministic example
         - Will be logged as flaky test failure for monitoring
         """
-        import random
-
-        # Simulate a test that fails 20% of the time
-        if random.random() < 0.2:
-            pytest.fail("Flaky test failed - will retry up to 5 times")
-
-        assert True, "Flaky test eventually passed"
+        self.attempts = getattr(self, "attempts", 0) + 1
+        if self.attempts == 1:
+            raise AssertionError("Simulated first-attempt failure")
+        assert self.attempts == 2
 
 
 # ============================================================================
@@ -120,13 +104,10 @@ class TestNetworkErrorHandlingExample:
         - Retry delay: 5 seconds
         """
         # Simulate network call
-        import random
-
-        if random.random() < 0.1:
-            raise ConnectionError("Simulated connection error - will retry")
-
-        # Normal test logic
-        assert True, "Network call succeeded"
+        self.attempts = getattr(self, "attempts", 0) + 1
+        if self.attempts == 1:
+            raise ConnectionError("Simulated first-attempt failure")
+        assert self.attempts == 2
 
 
 # ============================================================================
@@ -197,7 +178,7 @@ class TestComprehensiveStabilityExample:
     """
 
     @integration_rate_limiter.retry_on_network_error
-    @retry_on_failure(max_retries=4, delay=2.5)
+    @retry_on_failure(max_retries=4, delay=0.0)
     @pytest.mark.timeout(60)
     def test_comprehensive_stability(self, test_logger):
         """
@@ -212,11 +193,11 @@ class TestComprehensiveStabilityExample:
 
         try:
             # Simulate API call that might have various issues
-            import random
             import pandas as pd
 
             # Simulate different types of failures
-            failure_type = random.choice(["none", "network", "logic", "timeout"])
+            self.attempts = getattr(self, "attempts", 0) + 1
+            failure_type = ["network", "logic", "timeout", "none"][self.attempts - 1]
 
             if failure_type == "network":
                 test_logger.warning("Simulating network error")
@@ -228,7 +209,7 @@ class TestComprehensiveStabilityExample:
                 test_logger.warning("Simulating timeout")
                 # This would trigger timeout if it was real
                 # In example, we just fail to show handling
-                pytest.fail("Test timed out")
+                raise TimeoutError("Simulated timeout")
             else:
                 test_logger.info("Test running normally")
 
@@ -266,9 +247,7 @@ class TestIndependenceExample:
 
     def test_independent_1(self, mock_data_generator):
         """Test 1: Generates its own fresh data."""
-        df = mock_data_generator.generate_mock_dataframe(
-            columns=["date", "symbol", "close"], row_count=10
-        )
+        df = mock_data_generator.generate_mock_dataframe(columns=["date", "symbol", "close"], row_count=10)
 
         # Test uses isolated data
         assert len(df) == 10
@@ -276,18 +255,14 @@ class TestIndependenceExample:
 
     def test_independent_2(self, mock_data_generator):
         """Test 2: Generates its own fresh data (no dependency on test 1)."""
-        df = mock_data_generator.generate_mock_dataframe(
-            columns=["date", "symbol", "close"], row_count=20
-        )
+        df = mock_data_generator.generate_mock_dataframe(columns=["date", "symbol", "close"], row_count=20)
 
         # Test uses different data, no dependency on test 1
         assert len(df) == 20
 
     def test_independent_3(self, mock_data_generator):
         """Test 3: Can run independently of test 1 and 2."""
-        df = mock_data_generator.generate_mock_dataframe(
-            columns=["date", "symbol", "close"], row_count=30
-        )
+        df = mock_data_generator.generate_mock_dataframe(columns=["date", "symbol", "close"], row_count=30)
 
         # Completely independent test
         assert len(df) == 30
@@ -305,7 +280,9 @@ if __name__ == "__main__":
             __file__,
             "-v",
             "--tb=short",
-            "-m", "not integration",  # Skip integration tests without network
-            "-p", "no:warnings",  # Disable warnings for cleaner output
+            "-m",
+            "not integration",  # Skip integration tests without network
+            "-p",
+            "no:warnings",  # Disable warnings for cleaner output
         ]
     )

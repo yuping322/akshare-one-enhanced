@@ -663,7 +663,7 @@ class BaseProvider:
 
             # Record metrics to StatsCollector
             try:
-                from ....metrics.stats import get_stats_collector
+                from ...metrics.stats import get_stats_collector
 
                 stats_collector = get_stats_collector()
                 stats_collector.record_request(source_name, duration_ms, True)
@@ -695,7 +695,7 @@ class BaseProvider:
 
             # Record metrics to StatsCollector
             try:
-                from ....metrics.stats import get_stats_collector
+                from ...metrics.stats import get_stats_collector
 
                 stats_collector = get_stats_collector()
                 stats_collector.record_request(source_name, duration_ms, False)

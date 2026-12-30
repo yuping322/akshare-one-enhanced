@@ -139,7 +139,7 @@ class MultiSourceRouter:
 
         # Integrate with global StatsCollector
         try:
-            from ....metrics.stats import get_stats_collector
+            from ...metrics.stats import get_stats_collector
 
             stats_collector = get_stats_collector()
             stats_collector.record_request(source, duration_ms, success)

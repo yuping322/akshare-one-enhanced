@@ -7,6 +7,7 @@ from akshare_one import get_news_data
 
 
 class TestNewsData:
+    @pytest.mark.integration
     def test_basic_news_data(self):
         """测试基本新闻数据获取功能"""
         df = get_news_data(symbol="300059")
@@ -24,6 +25,7 @@ class TestNewsData:
         # 验证发布时间格式
         assert isinstance(df.iloc[0]["publish_time"], datetime)
 
+    @pytest.mark.integration
     def test_news_data_time_range(self):
         """测试新闻数据时间范围"""
         df = get_news_data(symbol="300059")
@@ -34,6 +36,7 @@ class TestNewsData:
         for ts in df["publish_time"]:
             assert one_year_ago <= ts <= now + timedelta(hours=12), f"Timestamp {ts} is outside valid range"
 
+    @pytest.mark.integration
     def test_news_content_quality(self):
         """测试新闻内容质量"""
         df = get_news_data(symbol="300059")
@@ -43,6 +46,7 @@ class TestNewsData:
         assert len(sample_news["content"]) > 0
         assert sample_news["url"].startswith("http")
 
+    @pytest.mark.integration
     def test_multiple_pages(self):
         """测试多页新闻数据"""
         df = get_news_data(symbol="300059")

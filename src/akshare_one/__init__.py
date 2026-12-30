@@ -53,6 +53,33 @@ from .modules.core.calendar import (
 )
 
 
+# Preserve the public API after moving implementations into provider packages.
+_LAZY_ENDPOINTS = {
+    "get_bond_hist_data": "bond",
+    "get_bond_list": "bond",
+    "get_etf_hist_data": "etf",
+    "get_etf_list": "etf",
+    "get_index_hist_data": "index",
+    "get_index_list": "index",
+    "get_dragon_tiger_list": "providers.equities.trading_events.dragon_tiger",
+    "get_northbound_flow": "providers.equities.capital.northbound",
+    "get_northbound_holdings": "providers.equities.capital.northbound",
+    "get_northbound_top_stocks": "providers.equities.capital.northbound",
+    "get_stock_fund_flow": "providers.equities.capital.fundflow",
+    "get_stock_valuation": "providers.equities.fundamentals.valuation",
+}
+
+
+def __getattr__(name):
+    from importlib import import_module
+
+    if name not in _LAZY_ENDPOINTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(f".modules.{_LAZY_ENDPOINTS[name]}", __name__), name)
+    globals()[name] = value
+    return value
+
+
 # Lazy imports for factories - imported on demand to avoid circular imports
 def _get_financial_factory():
     from .modules.providers.equities.fundamentals.financial import FinancialDataFactory
@@ -1460,12 +1487,16 @@ def get_stock_price(securities, start_date=None, end_date=None, count=None, fiel
 # ETF日线别名
 def get_etf_daily(symbol: str, start: str, end: str, **kwargs) -> pd.DataFrame:
     """获取ETF日线数据(jk2bt兼容)"""
+    from .modules.etf import get_etf_hist_data
+
     return get_etf_hist_data(symbol, start_date=start, end_date=end, **kwargs)
 
 
 # 指数日线别名
 def get_index_daily(symbol: str, start: str, end: str, **kwargs) -> pd.DataFrame:
     """获取指数日线数据(jk2bt兼容)"""
+    from .modules.index import get_index_hist_data
+
     return get_index_hist_data(symbol, start_date=start, end_date=end, **kwargs)
 
 
@@ -1502,15 +1533,12 @@ def get_stock_minute(
 
 def get_etf_minute(symbol: str, start: str, end: str, period: str = "1m", **kwargs) -> pd.DataFrame:
     """获取ETF分钟线数据(jk2bt兼容)"""
-    interval_map = {"1m": "minute", "5m": "minute", "15m": "minute", "30m": "minute", "60m": "hour"}
-    interval = interval_map.get(period, "minute")
+    from .modules.etf import get_etf_hist_data
+
+    interval = "hour" if period == "60m" else "minute"
     multiplier = int(period.replace("m", "")) if period.endswith("m") else 1
-    if interval == "hour":
-        return get_etf_hist_data(
-            symbol, start_date=start, end_date=end, interval="hour", interval_multiplier=multiplier, **kwargs
-        )
     return get_etf_hist_data(
-        symbol, start_date=start, end_date=end, interval="minute", interval_multiplier=multiplier, **kwargs
+        symbol, start_date=start, end_date=end, interval=interval, interval_multiplier=multiplier, **kwargs
     )
 
 
@@ -1525,16 +1553,22 @@ def get_money_flow(security_list=None, start_date=None, end_date=None, **kwargs)
 # 北向资金别名
 def get_north_money_flow(start_date=None, end_date=None, **kwargs) -> pd.DataFrame:
     """获取北向资金流(jk2bt兼容)"""
+    from .modules.northbound import get_northbound_flow
+
     return get_northbound_flow(start_date=start_date or "1970-01-01", end_date=end_date or "2030-12-31")
 
 
 def get_north_money_holdings(date=None, top_n=50, **kwargs) -> pd.DataFrame:
     """获取北向持仓(jk2bt兼容)"""
+    from .modules.northbound import get_northbound_top_stocks
+
     return get_northbound_top_stocks(date=date or "", top_n=top_n)
 
 
 def get_north_money_stock_flow(symbol=None, start_date=None, end_date=None, **kwargs) -> pd.DataFrame:
     """获取北向个股资金流(jk2bt兼容)"""
+    from .modules.northbound import get_northbound_holdings
+
     return get_northbound_holdings(
         symbol=symbol, start_date=start_date or "1970-01-01", end_date=end_date or "2030-12-31"
     )
@@ -1549,6 +1583,8 @@ def get_company_info(symbol: str, **kwargs) -> pd.DataFrame:
 # 股东别名
 def get_shareholders(symbol: str, date=None, **kwargs):
     """获取股东信息(jk2bt兼容)"""
+    from .modules.shareholder import get_top_shareholders
+
     return get_top_shareholders(symbol, date=date or "")
 
 
@@ -1587,11 +1623,15 @@ def get_forecast_data(symbol: str, **kwargs) -> pd.DataFrame:
 # 限售解禁别名
 def get_unlock(symbol: str, **kwargs) -> pd.DataFrame:
     """获取限售解禁(jk2bt兼容)"""
+    from .modules.restricted import get_restricted_release
+
     return get_restricted_release(symbol, start_date="1970-01-01", end_date="2030-12-31")
 
 
 def get_unlock_calendar(start_date=None, end_date=None, **kwargs) -> pd.DataFrame:
     """获取解禁日历(jk2bt兼容)"""
+    from .modules.restricted import get_restricted_release_calendar
+
     return get_restricted_release_calendar(start_date=start_date or "1970-01-01", end_date=end_date or "2030-12-31")
 
 

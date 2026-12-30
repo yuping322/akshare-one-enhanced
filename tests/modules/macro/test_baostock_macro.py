@@ -10,8 +10,8 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
-from src.akshare_one.modules.macro import MacroFactory
-from src.akshare_one.modules.macro.baostock import BaostockMacroProvider
+from akshare_one.modules.macro import MacroFactory
+from akshare_one.modules.macro.baostock import BaostockMacroProvider
 
 
 class TestBaostockMacroProvider(unittest.TestCase):

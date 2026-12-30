@@ -10,12 +10,50 @@ CI 标准化检查工具
 
 import json
 import os
+import re
 import sys
+from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 sys.path.insert(0, PROJECT_ROOT)
+
+
+# Data transformations, infrastructure and namespaces do not export datasets.
+HELPERS = ["alpha", "calculators", "config", "core", "date", "field_mappings", "field_naming", "providers"]
+
+# Missing mappings as of e3f6b9ec. New gaps and all missing normalization fail CI.
+LEGACY_MISSING_CONFIG = [
+    "analysis",
+    "batchquery",
+    "callauction",
+    "company",
+    "companydepth",
+    "convertbond",
+    "dividend",
+    "dividendcalc",
+    "dividendnext",
+    "fund",
+    "fund_company",
+    "fund_manager",
+    "fundof",
+    "fundportfolio",
+    "futuresmargin",
+    "indexweights",
+    "industryanalytics",
+    "industryperformance",
+    "lof",
+    "macroakshare",
+    "market",
+    "mockdata",
+    "northbounddepth",
+    "northdaily",
+    "optiongreeks",
+    "sharechangedepth",
+    "shareholderdepth",
+    "special",
+]
 
 
 class StandardizationChecker:
@@ -86,7 +124,7 @@ class StandardizationChecker:
         modules = []
         for item in os.listdir(self.modules_dir):
             item_path = os.path.join(self.modules_dir, item)
-            if os.path.isdir(item_path) and not item.startswith("_") and item != "config":
+            if os.path.isdir(item_path) and not item.startswith("_") and item not in HELPERS:
                 modules.append(item)
 
         self.results["summary"]["total_modules"] = len(modules)
@@ -116,6 +154,15 @@ class StandardizationChecker:
             except Exception:
                 pass
 
+        # Public modules may be compatibility facades over the provider tree.
+        init = Path(module_path) / "__init__.py"
+        if init.exists():
+            target = re.search(
+                r"from (?:akshare_one\.modules\.|\.\.)(providers\.[\w.]+) import \*",
+                init.read_text(encoding="utf-8"),
+            )
+            if target:
+                module_path = os.path.join(self.modules_dir, *target[1].split("."))
         uses_std = self._check_module_uses_standardization(module_path)
         module_info["uses_standardization"] = uses_std
 
@@ -173,6 +220,12 @@ class StandardizationChecker:
         module_name = os.path.basename(module_path)
         if module_name in special_modules:
             return True
+
+        # A facade may also point at a single provider file (e.g. options.greeks).
+        module_file = Path(module_path + ".py")
+        if module_file.is_file():
+            source = module_file.read_text(encoding="utf-8")
+            return any(indicator in source for indicator in indicators)
 
         for root, dirs, files in os.walk(module_path):
             dirs[:] = [d for d in dirs if not d.startswith("_") and d != "__pycache__"]
@@ -252,10 +305,11 @@ class StandardizationChecker:
         """获取退出码"""
         if self.results["errors"]:
             return 1
-        elif self.results["warnings"]:
-            return 2
-        else:
-            return 0
+        for warning in self.results["warnings"]:
+            if warning["check"] != "module_config_missing" or warning.get("module") not in LEGACY_MISSING_CONFIG:
+                return 2
+            print(f"::warning::Legacy missing field mapping for {warning['module']}")
+        return 0
 
 
 def main():

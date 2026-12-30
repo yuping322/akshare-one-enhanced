@@ -10,6 +10,7 @@
 """
 
 import contextlib
+import importlib
 import inspect
 import json
 import os
@@ -27,7 +28,8 @@ sys.path.insert(0, PROJECT_ROOT)
 class DataDictionaryGenerator:
     """数据字典生成器"""
 
-    def __init__(self, output_dir: str = None):
+    def __init__(self, output_dir: str | None = None, *, offline: bool = False):
+        self.offline = offline
         self.output_dir = output_dir or os.path.join("/tmp", "akshare_one", "docs")
         os.makedirs(self.output_dir, exist_ok=True)
 
@@ -43,6 +45,11 @@ class DataDictionaryGenerator:
 
     def _discover_providers(self) -> dict[str, dict[str, Any]]:
         """发现所有可用的 Provider"""
+        if self.offline:
+            from akshare_one.modules.config import get_field_mapping_config
+
+            return {name: {} for name in get_field_mapping_config().get_all_modules()}
+
         providers = {}
 
         modules_dir = os.path.join(PROJECT_ROOT, "src", "akshare_one", "modules")
@@ -53,10 +60,7 @@ class DataDictionaryGenerator:
                 continue
 
             try:
-                module = __import__(
-                    f"akshare_one.modules.{module_name}",
-                    fromlist=[],
-                )
+                module = importlib.import_module(f"akshare_one.modules.{module_name}")
 
                 factory_class_name = None
                 for attr in dir(module):
@@ -106,6 +110,25 @@ class DataDictionaryGenerator:
 
         if module_name not in self._providers:
             result["error"] = f"模块 {module_name} 不存在"
+            return result
+
+        if self.offline:
+            from akshare_one.modules.config import get_field_mapping_config
+
+            config = get_field_mapping_config()
+            amounts = config.get_amount_fields(module_name)
+            fields = config.get_field_types(module_name)
+            result["fields"] = {
+                field: {
+                    "inferred_type": fields[field].value if field in fields else "unknown",
+                    "amount_unit": amounts.get(field),
+                    "sample_values": [],
+                }
+                for field in sorted(fields.keys() | amounts.keys())
+            }
+            result["success"] = bool(result["fields"])
+            if not result["success"]:
+                result["error"] = "No field metadata configured"
             return result
 
         try:
@@ -385,16 +408,19 @@ def main():
     parser.add_argument("--modules", help="指定模块（逗号分隔）")
     parser.add_argument("--output-dir", default=None, help="输出目录 (默认: /tmp/akshare_one/docs)")
 
+    parser.add_argument("--offline", action="store_true", help="Generate from configured fields without API calls")
     args = parser.parse_args()
 
-    generator = DataDictionaryGenerator(output_dir=args.output_dir)
+    generator = DataDictionaryGenerator(output_dir=args.output_dir, offline=args.offline)
 
     if args.generate_all or args.modules:
         modules = None
         if args.modules:
             modules = [m.strip() for m in args.modules.split(",")]
 
-        generator.generate_all_dictionaries(modules=modules)
+        report = generator.generate_all_dictionaries(modules=modules)
+        if not report["field_index"]:
+            raise SystemExit("Generated an empty data dictionary")
     else:
         print("=" * 80)
         print("数据字典生成工具")

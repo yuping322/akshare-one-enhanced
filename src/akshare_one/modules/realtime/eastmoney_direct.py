@@ -1,39 +1,7 @@
-import pandas as pd
+"""Compatibility import for the canonical providers.equities.quotes.realtime.eastmoney_direct module."""
 
-from akshare_one.eastmoney.client import EastMoneyClient
-from akshare_one.eastmoney.utils import parse_realtime_data
+import sys
 
-from ..cache import cache
-from .base import RealtimeDataFactory, RealtimeDataProvider
+from akshare_one.modules.providers.equities.quotes.realtime import eastmoney_direct as _implementation
 
-
-@RealtimeDataFactory.register("eastmoney_direct")
-class EastMoneyDirectRealtime(RealtimeDataProvider):
-    """Direct implementation for EastMoney realtime stock data API"""
-
-    def __init__(self, symbol: str, **kwargs):
-        super().__init__(symbol, **kwargs)
-        self.client = EastMoneyClient()
-
-    @cache(
-        "realtime_cache",
-        key=lambda self: f"eastmoney_direct_realtime_{self.symbol}",
-    )
-    def get_current_data(self, **kwargs) -> pd.DataFrame:
-        """Get real-time stock data"""
-        try:
-            raw_data = self.client.fetch_realtime_quote(self.symbol)
-
-            if raw_data.get("rc") != 0:
-                raise ValueError(f"API returned error: {raw_data.get('msg')}")
-
-            df = parse_realtime_data(raw_data)
-
-            # Ensure the output matches the base class definition
-            if self.symbol:
-                df = df[df["symbol"] == self.symbol].reset_index(drop=True)
-
-            return df
-
-        except Exception as e:
-            raise ValueError(f"Failed to get real-time data for {self.symbol}: {e}") from e
+sys.modules[__name__] = _implementation

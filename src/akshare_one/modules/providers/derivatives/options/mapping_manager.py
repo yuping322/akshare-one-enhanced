@@ -100,7 +100,7 @@ class DynamicMappingManager:
         """获取底层资产模式映射，带缓存"""
         cache_file = os.path.join(self.cache_dir, "underlying_patterns.json")
 
-        if self._underlying_patterns is None or self.is_cache_expired(cache_file):
+        if self.is_cache_expired(cache_file):
             print("Updating underlying patterns cache...")
             self._underlying_patterns = self.generate_underlying_patterns()
 
@@ -115,7 +115,7 @@ class DynamicMappingManager:
             try:
                 with open(cache_file, encoding="utf-8") as f:
                     self._underlying_patterns = json.load(f)
-            except FileNotFoundError:
+            except (FileNotFoundError, json.JSONDecodeError):
                 # 如果缓存不存在，生成新的
                 self._underlying_patterns = self.generate_underlying_patterns()
                 with open(cache_file, "w", encoding="utf-8") as f:

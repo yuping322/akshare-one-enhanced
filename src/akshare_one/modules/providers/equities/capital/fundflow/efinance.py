@@ -37,6 +37,12 @@ class EfinanceFundFlowProvider(FundFlowProvider):
     Fund flow data provider using Efinance as the data source.
     """
 
+    _API_MAP = {
+        "get_history_bill": {"ak_func": None, "efinance": "stock.get_history_bill"},
+        "get_today_bill": {"ak_func": None, "efinance": "stock.get_today_bill"},
+        "get_stock_fund_flow": {"ak_func": None, "efinance": "stock.get_history_bill"},
+    }
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.logger = get_logger(__name__)

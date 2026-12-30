@@ -1,23 +1,12 @@
-#!/usr/bin/env python3
-"""
-Tushare 接口完整性测试脚本
+"""Check registration offline and call live endpoints only with credentials."""
 
-验证所有新增的 Tushare 接口是否正常工作
-"""
+import importlib
+import os
 
-import sys
-from akshare_one.tushare_config import set_tushare_api_key
+import pytest
 
-# 设置 API Key
-API_KEY = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
-set_tushare_api_key(API_KEY)
+from akshare_one.tushare_config import get_tushare_config
 
-print("=" * 80)
-print("Tushare Pro 接口完整性测试")
-print("=" * 80)
-
-# 测试模块导入
-print("\n【1】测试模块导入...")
 modules = {
     "Financial": ("akshare_one.modules.financial", "FinancialDataFactory"),
     "Historical": ("akshare_one.modules.historical", "HistoricalDataFactory"),
@@ -34,31 +23,12 @@ modules = {
     "BlockDeal": ("akshare_one.modules.blockdeal", "BlockDealFactory"),
 }
 
-failed = []
-for name, (module_path, factory_name) in modules.items():
-    try:
-        module = __import__(module_path, fromlist=[factory_name])
-        factory = getattr(module, factory_name)
-        sources = factory.list_sources()
-        has_tushare = "tushare" in sources
-        status = "✅" if has_tushare else "❌"
-        print(f"{status} {name:15s}: {factory_name}")
-        if not has_tushare:
-            failed.append(f"{name} - tushare not registered")
-    except Exception as e:
-        print(f"❌ {name:15s}: Error - {str(e)[:50]}")
-        failed.append(f"{name} - {str(e)}")
 
-if failed:
-    print(f"\n❌ 导入失败: {len(failed)} 个")
-    for f in failed:
-        print(f"   - {f}")
-    sys.exit(1)
+@pytest.mark.parametrize("module_path,factory_name", modules.values(), ids=modules)
+def test_tushare_registered(module_path, factory_name):
+    factory = getattr(importlib.import_module(module_path), factory_name)
+    assert "tushare" in factory.list_sources()
 
-print("\n✅ 所有模块导入成功！")
-
-# 测试接口功能
-print("\n【2】测试接口功能...")
 
 test_cases = [
     (
@@ -109,37 +79,22 @@ test_cases = [
     ),
 ]
 
-success_count = 0
-failed_tests = []
 
-for name, test_func in test_cases:
+@pytest.mark.integration
+@pytest.mark.parametrize("name,fetch", test_cases, ids=[name for name, _ in test_cases])
+def test_tushare_endpoint(name, fetch, monkeypatch):
+    key = os.getenv("TUSHARE_API_KEY")
+    if not key:
+        pytest.skip("live Tushare test requires TUSHARE_API_KEY")
+    monkeypatch.setattr(get_tushare_config(), "_api_key", key)
     try:
-        df = test_func()
-        if df is not None and not df.empty:
-            print(f"✅ {name}: {len(df)} 行数据")
-            success_count += 1
-        else:
-            print(f"⚠️  {name}: 返回空数据（可能是权限限制）")
-            success_count += 1  # 空数据也算成功，因为接口正常工作
-    except Exception as e:
-        error_msg = str(e)
-        if "权限" in error_msg or "permission" in error_msg.lower():
-            print(f"⚠️  {name}: 权限不足（免费账户限制）")
-            success_count += 1
-        else:
-            print(f"❌ {name}: {error_msg[:80]}")
-            failed_tests.append(f"{name}: {error_msg}")
+        result = fetch()
+    except Exception as exc:
+        if "权限" in str(exc) or "permission" in str(exc).lower():
+            pytest.skip("account lacks access to this endpoint")
+        raise
+    assert result is not None, name
 
-print(f"\n{'=' * 80}")
-print(f"测试结果: {success_count}/{len(test_cases)} 通过")
 
-if failed_tests:
-    print(f"\n失败测试:")
-    for test in failed_tests:
-        print(f"  - {test}")
-    sys.exit(1)
-else:
-    print("\n✅ 所有测试通过！")
-    print("\n提示: 部分接口可能需要 Tushare Pro 会员权限")
-    print("      免费账户可使用基础接口，付费会员可访问更多数据")
-    sys.exit(0)
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "--run-integration"]))

@@ -61,7 +61,7 @@ def _get_symbol_normalizer():
 
 
 def _get_stats_collector():
-    from ....metrics.stats import get_stats_collector
+    from ...metrics.stats import get_stats_collector
 
     return get_stats_collector()
 

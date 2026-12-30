@@ -14,7 +14,7 @@ from .margin import (
     get_margin_rate_for_contract,
 )
 from .margin_sina import SinaFuturesMarginProvider
-from .sina import SinaFuturesHistoricalProvider, SinaFuturesRealtimeProvider
+from .sina import SinaHistoricalFuturesProvider, SinaRealtimeFuturesProvider
 
 __all__ = [
     "FuturesHistoricalFactory",

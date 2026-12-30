@@ -160,7 +160,7 @@ class OptionGreeksProvider(BaseProvider):
 class OptionGreeksFactory(OptionsDataFactory):
     """Factory for option Greeks data providers."""
 
-    pass
+    _providers: dict[str, type[OptionGreeksProvider]] = {}
 
 
 @OptionGreeksFactory.register("calculator")
