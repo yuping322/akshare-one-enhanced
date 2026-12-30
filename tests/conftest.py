@@ -365,3 +365,45 @@ try:
 except ImportError:
     # Mock fixtures not available, tests will need real network
     pass
+
+
+@pytest.fixture(params=["sample", pytest.param("live", marks=pytest.mark.integration)])
+def market_apis(request, monkeypatch):
+    """Run API contracts with reproducible inputs and separately against the real endpoints."""
+    if request.param == "live":
+        return
+    import pandas as pd
+
+    def quote():
+        return pd.DataFrame({"date": ["2024-01-02"], "middlePETTM": [8.1], "middlePB": [1.2]})
+
+    def daily(**kwargs):
+        return pd.DataFrame({"date": ["2024-01-02"], "close": [101.5], "volume": [100]})
+
+    def bonds():
+        return pd.DataFrame({"债券代码": ["113050"], "债券简称": ["Sample"], "现价": [101.5]})
+
+    monkeypatch.setattr("akshare.bond_zh_cov", bonds)
+    monkeypatch.setattr("akshare.bond_zh_hs_cov_daily", daily)
+    monkeypatch.setattr("akshare.stock_value_em", quote)
+    monkeypatch.setattr("akshare.stock_a_ttm_lyr", quote)
+    monkeypatch.setattr("akshare.stock_zh_a_hist", daily)
+    monkeypatch.setattr("akshare.tool_trade_date_hist_sina", lambda: pd.DataFrame({"trade_date": ["2024-01-02"]}))
+
+
+@pytest.fixture(autouse=True)
+def enforce_offline_boundaries(request, monkeypatch):
+    """Fail accidental outbound calls even when a provider swallows the exception."""
+    if not request.config.getoption("--offline") or request.node.get_closest_marker("integration"):
+        yield
+        return
+    attempts = []
+
+    def reject(*args, **kwargs):
+        attempts.append(request.node.nodeid)
+        raise AssertionError("Unexpected network call in an offline test")
+
+    monkeypatch.setattr("socket.socket.connect", reject)
+    monkeypatch.setattr("socket.getaddrinfo", reject)
+    yield
+    assert not attempts, f"Unexpected network access in {request.node.nodeid}"

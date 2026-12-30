@@ -255,6 +255,7 @@ class TestFunctionCall:
         with pytest.raises(RuntimeError, match="not available"):
             adapter.call("nonexistent_function_xyz")
 
+    @pytest.mark.usefixtures("market_apis")
     def test_call_with_fallback(self):
         """Test calling function with fallback."""
         adapter = get_adapter()

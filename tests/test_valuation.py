@@ -35,6 +35,7 @@ class TestProviderBasics:
         assert metadata["source"] == "eastmoney"
 
 
+@pytest.mark.usefixtures("market_apis")
 class TestGetStockValuation:
     """Test get_stock_valuation function."""
 
@@ -80,6 +81,7 @@ class TestGetStockValuation:
         assert isinstance(df, pd.DataFrame)
 
 
+@pytest.mark.usefixtures("market_apis")
 class TestGetMarketValuation:
     """Test get_market_valuation function."""
 
@@ -102,6 +104,7 @@ class TestGetMarketValuation:
         assert isinstance(df, pd.DataFrame)
 
 
+@pytest.mark.usefixtures("market_apis")
 class TestValuationDataQuality:
     """Test valuation data quality."""
 

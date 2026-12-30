@@ -68,6 +68,7 @@ class TestParameterValidation:
             provider.validate_symbol("INVALID")
 
 
+@pytest.mark.usefixtures("market_apis")
 class TestGetBondList:
     """Test get_bond_list function."""
 
@@ -90,6 +91,7 @@ class TestGetBondList:
         assert isinstance(df, pd.DataFrame)
 
 
+@pytest.mark.usefixtures("market_apis")
 class TestGetBondHistData:
     """Test get_bond_hist_data function."""
 
@@ -121,6 +123,7 @@ class TestGetBondHistData:
         assert isinstance(df, pd.DataFrame)
 
 
+@pytest.mark.usefixtures("market_apis")
 class TestGetBondRealtimeData:
     """Test get_bond_realtime_data function."""
 

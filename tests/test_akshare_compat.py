@@ -7,6 +7,8 @@ This script tests the AkShareAdapter to ensure it handles function drift gracefu
 import logging
 import sys
 
+import pytest
+
 # Setup logging
 logging.basicConfig(
     level=logging.INFO,
@@ -37,6 +39,7 @@ def test_adapter_basic():
     return True
 
 
+@pytest.mark.usefixtures("market_apis")
 def test_adapter_call():
     """Test calling AkShare functions through adapter."""
     from akshare_one.akshare_compat import call_akshare
