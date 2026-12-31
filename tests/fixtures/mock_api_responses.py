@@ -356,7 +356,7 @@ def mock_historical_sina_api(mocker):
     Returns:
         Mock object for the API call
     """
-    return mocker.patch("akshare.stock_zh_a_daily", return_value=get_mock_sina_daily_data())
+    return mocker.patch("akshare.stock_zh_a_cdr_daily", autospec=True, return_value=get_mock_sina_daily_data())
 
 
 @pytest.fixture

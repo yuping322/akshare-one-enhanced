@@ -12,6 +12,7 @@ Usage:
 
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import wraps
 from time import monotonic
 from typing import Any, TypeVar
@@ -67,6 +68,12 @@ def _get_stats_collector():
     return get_stats_collector()
 
 
+@dataclass(frozen=True)
+class _TimedFrame:
+    frame: pd.DataFrame
+    expires_at: float
+
+
 def cache_enabled() -> bool:
     """Respect the same cache switch for decorators and provider snapshots."""
     return os.getenv("AKSHARE_ONE_CACHE_ENABLED", "true").lower() in ("1", "true", "yes", "on")
@@ -117,15 +124,19 @@ def cache(cache_key: str, key: Callable | None = None) -> Callable[[F], F]:
                     mem_key = f"{mem_key}:{multiplier}"
                 # Closed periods retain the configured memory TTL. Requests that
                 # may include the current session need short-lived data.
-                if (
+                live = (
                     not history
                     or not end
                     or end.replace("-", "")[:8] >= pd.Timestamp.now(tz="Asia/Shanghai").strftime("%Y%m%d")
-                ):
-                    mem_key = f"{mem_key}:{int(monotonic() // 10)}"
+                )
             with mgr.memory_lock:
                 try:
                     result = mgr.memory[mem_key]
+                    if isinstance(result, _TimedFrame):
+                        if monotonic() >= result.expires_at:
+                            del mgr.memory[mem_key]
+                            raise KeyError(mem_key)
+                        result = result.frame
                     stats.record_cache_hit(f"{cache_key}_memory")
                     return result.copy()
                 except KeyError:
@@ -135,7 +146,8 @@ def cache(cache_key: str, key: Callable | None = None) -> Callable[[F], F]:
                 result = func(*args, **kwargs)
                 if isinstance(result, pd.DataFrame) and not result.empty:
                     with mgr.memory_lock:
-                        mgr.memory[mem_key] = result.copy()
+                        frame = result.copy()
+                        mgr.memory[mem_key] = _TimedFrame(frame, monotonic() + 10) if live else frame
                 return result
 
             df = mgr.engine.query(table_name, symbol, start, end)

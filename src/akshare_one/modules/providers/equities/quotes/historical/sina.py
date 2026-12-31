@@ -200,12 +200,22 @@ class SinaHistorical(HistoricalDataProvider):
         start_date = self._convert_date_format(self.start_date)
         end_date = self._convert_date_format(self.end_date)
 
-        raw_df = ak.stock_zh_a_daily(
-            symbol=stock,
-            start_date=start_date,
-            end_date=end_date,
-            adjust=self._map_adjust_param(self.adjust),
-        )
+        # In AKShare 1.18.19 both readers use zh_sina_a_stock_hist_url for
+        # this exact symbol. The CDR reader returns the raw daily bars without
+        # the second request for float shares and turnover, which we discard.
+        raw_history = getattr(ak, "stock_zh_a_cdr_daily", None)
+        if self.adjust == "none" and callable(raw_history):
+            raw_df = raw_history(symbol=stock, start_date=start_date, end_date=end_date)
+            prices = ["open", "high", "low", "close"]
+            raw_df = raw_df[["date", *prices, "volume"]].copy()
+            raw_df[prices] = raw_df[prices].round(2)
+        else:
+            raw_df = ak.stock_zh_a_daily(
+                symbol=stock,
+                start_date=start_date,
+                end_date=end_date,
+                adjust=self._map_adjust_param(self.adjust),
+            )
 
         if self.interval_multiplier > 1:
             raw_df = self._resample_data(raw_df, self.interval, self.interval_multiplier)

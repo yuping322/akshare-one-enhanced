@@ -23,9 +23,7 @@ def test_sina_routes_to_requested_exchange(code, expected, monkeypatch, mock_his
     monkeypatch.setenv("AKSHARE_ONE_CACHE_ENABLED", "false")
     monkeypatch.setattr("akshare.stock_zh_b_daily", lambda **kwargs: pytest.fail("unexpected B-share request"))
     get_hist_data(symbol=code, source="sina", start_date="2024-01-01", end_date="2024-01-03")
-    mock_historical_sina_api.assert_called_once_with(
-        symbol=expected, start_date="20240101", end_date="20240103", adjust=""
-    )
+    mock_historical_sina_api.assert_called_once_with(symbol=expected, start_date="20240101", end_date="20240103")
 
 
 def test_cache_separates_history_by_exchange_dates_frequency_adjustment_and_provider(monkeypatch):
@@ -88,3 +86,28 @@ def test_current_history_expires_and_never_uses_unqualified_parquet(monkeypatch,
     now += 10
     provider.get_hist_data()
     assert mock_historical_sina_api.call_count == 3
+
+
+@pytest.mark.parametrize("adjust", ["qfq", "hfq"])
+def test_adjusted_history_still_fetches_the_requested_adjustment(adjust, monkeypatch, mocker, mock_historical_sina_api):
+    monkeypatch.setenv("AKSHARE_ONE_CACHE_ENABLED", "false")
+    adjusted = mocker.patch(
+        "akshare.stock_zh_a_daily", autospec=True, return_value=mock_historical_sina_api.return_value
+    )
+    get_hist_data(symbol="000001", source="sina", start_date="2024-01-01", end_date="2024-01-03", adjust=adjust)
+    adjusted.assert_called_once_with(symbol="sz000001", start_date="20240101", end_date="20240103", adjust=adjust)
+    mock_historical_sina_api.assert_not_called()
+
+
+def test_unadjusted_sina_uses_only_the_bar_request(monkeypatch, mocker, mock_historical_sina_api):
+    monkeypatch.setenv("AKSHARE_ONE_CACHE_ENABLED", "false")
+    full = mocker.patch("akshare.stock_zh_a_daily", autospec=True)
+    raw = mock_historical_sina_api.return_value
+    raw["postVol"] = None
+    raw["close"] = [10.532, 11.567, 12.0]
+    frame = get_hist_data(symbol="600000", source="sina", start_date="2024-01-01", end_date="2024-01-03")
+    assert frame["close"].tolist() == [10.53, 11.57, 12.0]
+    assert frame["volume"].tolist() == raw["volume"].tolist()
+    assert "postVol" not in frame
+    full.assert_not_called()
+    mock_historical_sina_api.assert_called_once_with(symbol="sh600000", start_date="20240101", end_date="20240103")

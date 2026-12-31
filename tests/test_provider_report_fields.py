@@ -61,7 +61,7 @@ def test_snapshot_memory_keeps_source_symbol_and_filters_separate(cache_key, mon
     from akshare_one.modules.core.cache import cache
 
     monkeypatch.setenv("AKSHARE_ONE_CACHE_ENABLED", "true")
-    now = 1
+    now = 9.5
     monkeypatch.setattr(import_module("akshare_one.modules.core.cache"), "monotonic", lambda: now)
 
     class Quotes:
@@ -79,13 +79,15 @@ def test_snapshot_memory_keeps_source_symbol_and_filters_separate(cache_key, mon
     a = Quotes("primary", "600000")
     b = Quotes("secondary", "600000")
     other = Quotes("primary", "000001")
-    a.fetch().loc[0, "provider"] = "changed"
+    first = a.fetch()
+    first.loc[0, "provider"] = "changed"
+    now += 1  # A wall-clock bucket boundary must not invalidate a one-second-old response.
     assert a.fetch().loc[0, "provider"] == "primary"
     assert a.calls == 1
     assert b.fetch().loc[0, "provider"] == "secondary"
     assert other.fetch().loc[0, "symbol"] == "000001"
     assert list(a.fetch(columns=["symbol"])) == ["symbol"]
     assert a.calls == 2
-    now += 10
+    now += 9
     a.fetch()
     assert a.calls == 3
