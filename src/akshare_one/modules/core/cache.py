@@ -13,6 +13,7 @@ Usage:
 import os
 from collections.abc import Callable
 from functools import wraps
+from time import monotonic
 from typing import Any, TypeVar
 
 import pandas as pd
@@ -93,10 +94,19 @@ def cache(cache_key: str, key: Callable | None = None) -> Callable[[F], F]:
             start = _extract_start_date(args, kwargs)
             end = _extract_end_date(args, kwargs)
 
+            # Snapshot providers keep symbol and source on the instance. The old
+            # unqualified Parquet rows cannot establish either provenance or freshness.
+            snapshot = cache_key in {"realtime_cache", "options_chain_cache"} and key is not None
+            if snapshot:
+                if len(args) != 1 or kwargs:
+                    return func(*args, **kwargs)
+                symbol = getattr(args[0], "symbol", None) or getattr(args[0], "underlying_symbol", None)
             if symbol:
                 symbol = Normalizer.normalize(symbol)
 
             mem_key = _make_mem_key(table_name, symbol, start, end)
+            if snapshot:
+                mem_key = f"{mem_key}:{key(args[0])}:{int(monotonic() // 10)}"
             with mgr.memory_lock:
                 try:
                     result = mgr.memory[mem_key]
@@ -104,6 +114,13 @@ def cache(cache_key: str, key: Callable | None = None) -> Callable[[F], F]:
                     return result.copy()
                 except KeyError:
                     stats.record_cache_miss(cache_key)
+
+            if snapshot:
+                result = func(*args, **kwargs)
+                if isinstance(result, pd.DataFrame) and not result.empty:
+                    with mgr.memory_lock:
+                        mgr.memory[mem_key] = result.copy()
+                return result
 
             df = mgr.engine.query(table_name, symbol, start, end)
             if not df.empty:

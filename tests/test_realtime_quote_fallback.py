@@ -43,3 +43,25 @@ def test_no_relabelled_or_undated_quote(unavailable_market, data):
     unavailable_market.return_value = {"rc": 0, "data": data}
     with pytest.raises(ValueError, match="Eastmoney quote"):
         EastmoneyRealtimeProvider(symbol="600000").get_current_data()
+
+
+def test_gateway_retries_are_bounded_and_stop_on_throttling():
+    client = EastMoneyClient()
+    responses = []
+    for status in (502, 429):
+        response = requests.Response()
+        response.status_code = status
+        responses.append(response)
+    client.session.get = Mock(side_effect=responses)
+    with pytest.raises(requests.HTTPError, match="429"):
+        client.fetch_realtime_quote("600000")
+    assert client.session.get.call_count == 2
+    assert [call.kwargs["params"]["secid"] for call in client.session.get.call_args_list] == ["1.600000"] * 2
+
+
+def test_single_quote_disconnect_does_not_retry():
+    client = EastMoneyClient()
+    client.session.get = Mock(side_effect=requests.ConnectionError("disconnected"))
+    with pytest.raises(requests.ConnectionError, match="disconnected"):
+        client.fetch_realtime_quote("600000")
+    assert client.session.get.call_count == 1

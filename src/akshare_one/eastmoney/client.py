@@ -1,8 +1,6 @@
 from typing import Any
 
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 
 
 class EastMoneyClient:
@@ -13,16 +11,6 @@ class EastMoneyClient:
 
     def __init__(self) -> None:
         self.session = requests.Session()
-        # Retry idempotent, transient provider errors only, with a bounded connect/read timeout.
-        retries = Retry(
-            total=2,
-            allowed_methods=frozenset({"GET"}),
-            backoff_factor=0.4,
-            status_forcelist=(502, 503, 504),
-            respect_retry_after_header=False,
-            raise_on_status=False,
-        )
-        self.session.mount("https://", HTTPAdapter(max_retries=retries))
         self.session.headers.update(
             {
                 "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -93,15 +81,15 @@ class EastMoneyClient:
             "fltt": "2",
             "invt": "2",
         }
-        try:
-            response = self.session.get("https://push2.eastmoney.com/api/qt/stock/get", params=params, timeout=(3, 5))
+        # Push2 can close the connection to signal a rate limit. Never retry a
+        # disconnect, 429, or validation error. Only gateway errors merit failover.
+        for host in ("push2.eastmoney.com", "91.push2.eastmoney.com"):
+            response = self.session.get(f"https://{host}/api/qt/stock/get", params=params, timeout=(3, 5))
+            if response.status_code in {502, 503, 504}:
+                continue
             response.raise_for_status()
-        except (requests.ConnectionError, requests.Timeout, requests.HTTPError) as error:
-            if isinstance(error, requests.HTTPError) and (error.response is None or error.response.status_code < 500):
-                raise
-            # The list feed is also Eastmoney, with the same trade units and timestamp.
-            return self._fetch_list_quote(secid)
-        return response.json()
+            return response.json()
+        return self._fetch_list_quote(secid)
 
     def _fetch_list_quote(self, secid: str) -> dict[str, Any]:
         fields = {

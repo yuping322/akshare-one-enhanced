@@ -53,23 +53,20 @@ class EastmoneyFundFlowProvider(FundFlowProvider):
         # stock_fund_flow_individual fallback is a THS ranking across stocks.
         try:
             raw_df = ak.stock_individual_fund_flow(stock=symbol, market=market)
-        except (requests.ConnectionError, requests.Timeout) as first_error:
-            self.logger.warning("Eastmoney fund flow for %s disconnected, retrying once: %s", symbol, first_error)
+        except requests.HTTPError as first_error:
+            if first_error.response is None or first_error.response.status_code not in {502, 503, 504}:
+                raise RuntimeError(f"Failed to fetch stock fund flow data: {first_error}") from first_error
             try:
-                try:
-                    raw_df = ak.stock_individual_fund_flow(stock=symbol, market=market)
-                except requests.ConnectionError:
-                    # Only a repeated disconnect warrants a direct retry. Keep the same market and period.
-                    raw_df = self._parse_daily_fund_flow(EastMoneyClient().fetch_daily_fund_flow(symbol))
-                if raw_df.empty:
-                    raise ValueError("empty history on retry")
+                lines = EastMoneyClient().fetch_daily_fund_flow(symbol)
+                raw_df = self._parse_daily_fund_flow(lines)
             except Exception as retry_error:
                 raise RuntimeError(
                     f"Failed to fetch stock fund flow data for {symbol}: {first_error}. Retry failed: {retry_error}"
                 ) from first_error
         except Exception as e:
+            # Push2 disconnects and connection resets can mean throttling.
             self.logger.error(f"Failed to fetch stock fund flow for {symbol}: {e}")
-            raise RuntimeError(f"Failed to fetch stock fund flow data: {str(e)}") from e
+            raise RuntimeError(f"Failed to fetch stock fund flow data: {e}") from e
 
         df = self.standardize_and_filter(raw_df, source="eastmoney", **kwargs)
         if not df.empty:

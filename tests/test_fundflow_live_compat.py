@@ -1,41 +1,66 @@
 """Individual fund flow must remain a per-stock history after a transport failure."""
 
 from http.client import RemoteDisconnected
-from unittest.mock import call, patch
+from unittest.mock import patch
 
-import pandas as pd
 import pytest
 import requests
 
 from akshare_one.modules.fundflow.eastmoney import EastmoneyFundFlowProvider
 
 
-def test_disconnect_retries_the_same_history_and_filters_dates():
-    daily = pd.DataFrame({"日期": ["2024-01-02", "2024-01-03"], "主力净流入-净额": [100, -20], "收盘价": [12.1, 12.0]})
-    disconnect = requests.ConnectionError("Connection aborted", RemoteDisconnected("Remote end closed connection"))
+def gateway_error():
+    response = requests.Response()
+    response.status_code = 502
+    return requests.HTTPError("502 Bad Gateway", response=response)
+
+
+@pytest.mark.parametrize("disconnect", [RemoteDisconnected("throttled"), ConnectionResetError("reset")])
+def test_disconnect_stops_without_another_request(disconnect):
+    failure = requests.ConnectionError("Connection aborted", disconnect)
     with (
-        patch("akshare.stock_individual_fund_flow", autospec=True, side_effect=[disconnect, daily]) as history,
+        patch("akshare.stock_individual_fund_flow", autospec=True, side_effect=failure) as history,
+        patch("akshare_one.eastmoney.client.EastMoneyClient.fetch_daily_fund_flow") as direct,
+        pytest.raises(RuntimeError, match="Connection aborted") as error,
+    ):
+        EastmoneyFundFlowProvider().get_stock_fund_flow("600000", "2024-01-01", "2024-01-03")
+    assert error.value.__cause__ is failure
+    history.assert_called_once_with(stock="600000", market="sh")
+    direct.assert_not_called()
+
+
+def test_gateway_failure_recovers_the_same_history_and_filters_dates():
+    daily = [
+        "2024-01-02,100,1,2,3,4,5,6,7,8,9,12.1,0.3,0,0",
+        "2024-01-03,-20,1,2,3,4,5,6,7,8,9,12.0,-0.1,0,0",
+    ]
+    with (
+        patch("akshare.stock_individual_fund_flow", autospec=True, side_effect=gateway_error()) as history,
+        patch("akshare_one.eastmoney.client.EastMoneyClient.fetch_daily_fund_flow", return_value=daily) as direct,
         patch("akshare.stock_fund_flow_individual") as ranking,
     ):
         result = EastmoneyFundFlowProvider().get_stock_fund_flow("600000", "2024-01-03", "2024-01-03")
-    assert history.call_args_list == [call(stock="600000", market="sh")] * 2
+    history.assert_called_once_with(stock="600000", market="sh")
+    direct.assert_called_once_with("600000")
     ranking.assert_not_called()
     assert result["date"].tolist() == ["2024-01-03"]
     assert result["symbol"].tolist() == ["600000"]
     assert result["main_net_inflow"].tolist() == [-20]
 
 
-@pytest.mark.parametrize("retry", [requests.Timeout("timeout"), pd.DataFrame()], ids=["timeout", "empty"])
+@pytest.mark.parametrize("retry", [requests.Timeout("timeout"), []], ids=["timeout", "empty"])
 def test_unavailable_history_preserves_original_error(retry):
-    disconnect = requests.ConnectionError("Remote end closed connection")
+    failure = gateway_error()
     with (
-        patch("akshare.stock_individual_fund_flow", autospec=True, side_effect=[disconnect, retry]) as history,
+        patch("akshare.stock_individual_fund_flow", autospec=True, side_effect=failure) as history,
+        patch("akshare_one.eastmoney.client.EastMoneyClient.fetch_daily_fund_flow", side_effect=[retry]) as direct,
         patch("akshare.stock_fund_flow_individual") as ranking,
-        pytest.raises(RuntimeError, match="Remote end closed connection") as error,
+        pytest.raises(RuntimeError, match="502 Bad Gateway") as error,
     ):
         EastmoneyFundFlowProvider().get_stock_fund_flow("000001", "2024-01-01", "2024-01-31")
-    assert error.value.__cause__ is disconnect
-    assert history.call_args_list == [call(stock="000001", market="sz")] * 2
+    assert error.value.__cause__ is failure
+    history.assert_called_once_with(stock="000001", market="sz")
+    direct.assert_called_once_with("000001")
     ranking.assert_not_called()
 
 

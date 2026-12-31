@@ -52,3 +52,40 @@ def test_huazheng_report_keeps_only_a_shares_and_separates_release_from_rating()
     raw.loc[0, "esg_score"] = "AAA"
     with pytest.raises(ValueError):
         normalize_report(raw)
+
+
+@pytest.mark.parametrize("cache_key", ["realtime_cache", "options_chain_cache"])
+def test_snapshot_memory_keeps_source_symbol_and_filters_separate(cache_key, monkeypatch):
+    from importlib import import_module
+
+    from akshare_one.modules.core.cache import cache
+
+    monkeypatch.setenv("AKSHARE_ONE_CACHE_ENABLED", "true")
+    now = 1
+    monkeypatch.setattr(import_module("akshare_one.modules.core.cache"), "monotonic", lambda: now)
+
+    class Quotes:
+        def __init__(self, source, code):
+            self.source = source
+            self.symbol = code
+            self.calls = 0
+
+        @cache(cache_key, key=lambda self: f"{self.source}_{self.symbol}")
+        def fetch(self, columns=None):
+            self.calls += 1
+            frame = pd.DataFrame({"symbol": [self.symbol], "provider": [self.source]})
+            return frame if columns is None else frame[columns]
+
+    a = Quotes("primary", "600000")
+    b = Quotes("secondary", "600000")
+    other = Quotes("primary", "000001")
+    a.fetch().loc[0, "provider"] = "changed"
+    assert a.fetch().loc[0, "provider"] == "primary"
+    assert a.calls == 1
+    assert b.fetch().loc[0, "provider"] == "secondary"
+    assert other.fetch().loc[0, "symbol"] == "000001"
+    assert list(a.fetch(columns=["symbol"])) == ["symbol"]
+    assert a.calls == 2
+    now += 10
+    a.fetch()
+    assert a.calls == 3
