@@ -4,12 +4,25 @@ Eastmoney fund flow data provider.
 This module implements the fund flow data provider using Eastmoney as the data source.
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
+from time import monotonic
+
 import pandas as pd
 import requests
 
 from ......akshare_compat import call_akshare
+from ......cache import get_cache_manager
 from ......eastmoney.client import EastMoneyClient
+from .....core.cache import cache_enabled
 from .base import FundFlowFactory, FundFlowProvider
+
+
+@dataclass(frozen=True)
+class _DailySnapshot:
+    adapter: Callable
+    expires: float
+    frame: pd.DataFrame
 
 
 @FundFlowFactory.register("eastmoney")
@@ -46,13 +59,29 @@ class EastmoneyFundFlowProvider(FundFlowProvider):
         self.validate_symbol(symbol)
         self.validate_date_range(start_date, end_date)
 
+        df = self._daily_snapshot(symbol, "sh" if symbol.startswith("6") else "sz")
+        if not df.empty and "date" in df.columns:
+            df = df[df["date"].between(start_date, end_date)]
+        return self.apply_data_filter(df, **kwargs)
+
+    def _daily_snapshot(self, symbol: str, market: str) -> pd.DataFrame:
+        """The upstream request has no date or column filters. Apply them to each copy."""
         import akshare as ak
 
-        market = "sh" if symbol.startswith("6") else "sz"
+        adapter = ak.stock_individual_fund_flow
+        manager = get_cache_manager() if cache_enabled() else None
+        if manager is not None:
+            today = pd.Timestamp.now(tz="Asia/Shanghai").date()
+            key = f"fundflow:{symbol}:eastmoney:{market}:{today}"
+            with manager.memory_lock:
+                cached = manager.memory.get(key)
+                if isinstance(cached, _DailySnapshot) and cached.adapter is adapter and monotonic() < cached.expires:
+                    return cached.frame.copy()
+
         # The adapter suppresses upstream exceptions. Its similarly named
         # stock_fund_flow_individual fallback is a THS ranking across stocks.
         try:
-            raw_df = ak.stock_individual_fund_flow(stock=symbol, market=market)
+            raw_df = adapter(stock=symbol, market=market)
         except requests.HTTPError as first_error:
             if first_error.response is None or first_error.response.status_code not in {502, 503, 504}:
                 raise RuntimeError(f"Failed to fetch stock fund flow data: {first_error}") from first_error
@@ -68,11 +97,14 @@ class EastmoneyFundFlowProvider(FundFlowProvider):
             self.logger.error(f"Failed to fetch stock fund flow for {symbol}: {e}")
             raise RuntimeError(f"Failed to fetch stock fund flow data: {e}") from e
 
-        df = self.standardize_and_filter(raw_df, source="eastmoney", **kwargs)
+        df = self.standardize_and_filter(raw_df, source="eastmoney")
         if not df.empty:
             df["symbol"] = symbol
-            if "date" in df.columns:
-                df = df[(df["date"] >= start_date) & (df["date"] <= end_date)]
+            if manager is not None and {"date", "main_net_inflow"} <= set(df.columns):
+                # Today's row changes intraday. Never reuse it for more than 10 s
+                # or write it to the persistent historical store.
+                with manager.memory_lock:
+                    manager.memory[key] = _DailySnapshot(adapter, monotonic() + 10, df.copy())
         return df
 
     @staticmethod

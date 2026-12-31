@@ -30,6 +30,9 @@ def get_stock_fund_flow(
     """
     Get individual stock fund flow data.
 
+    Eastmoney reuses the same per-stock daily snapshot in memory for at most
+    10 seconds. Set AKSHARE_ONE_CACHE_ENABLED=false to request fresh data.
+
     Args:
         symbol: Stock symbol (e.g., '600000')
         start_date: Start date in YYYY-MM-DD format

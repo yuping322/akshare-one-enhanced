@@ -67,6 +67,11 @@ def _get_stats_collector():
     return get_stats_collector()
 
 
+def cache_enabled() -> bool:
+    """Respect the same cache switch for decorators and provider snapshots."""
+    return os.getenv("AKSHARE_ONE_CACHE_ENABLED", "true").lower() in ("1", "true", "yes", "on")
+
+
 def cache(cache_key: str, key: Callable | None = None) -> Callable[[F], F]:
     """缓存装饰器
 
@@ -77,13 +82,7 @@ def cache(cache_key: str, key: Callable | None = None) -> Callable[[F], F]:
     def decorator(func: F) -> F:
         @wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
-            cache_enabled = os.getenv("AKSHARE_ONE_CACHE_ENABLED", "true").lower() in (
-                "1",
-                "true",
-                "yes",
-                "on",
-            )
-            if not cache_enabled:
+            if not cache_enabled():
                 return func(*args, **kwargs)
 
             stats = _get_stats_collector()
