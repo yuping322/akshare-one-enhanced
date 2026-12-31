@@ -2,7 +2,6 @@ import time
 
 import akshare as ak
 import pandas as pd
-import requests
 
 from ......eastmoney.client import EastMoneyClient
 from ......eastmoney.utils import parse_realtime_data
@@ -38,27 +37,16 @@ class EastmoneyRealtimeProvider(RealtimeDataProvider):
                 },
             )
 
-            try:
-                raw_df = ak.stock_zh_a_spot_em()
-            except (requests.ConnectionError, requests.Timeout) as snapshot_error:
-                if not self.symbol or len(self.symbol) != 6 or not self.symbol.isdigit():
-                    raise
-                self.logger.warning("Market snapshot unavailable, requesting the Eastmoney quote for %s", self.symbol)
+            if self.symbol is not None:
+                if len(self.symbol) != 6 or not self.symbol.isdigit():
+                    raise ValueError("Expected a six-digit stock symbol")
+                # A market scan needs dozens of requests and omits the quote timestamp.
                 quote = EastMoneyClient().fetch_realtime_quote(self.symbol)
-                data = quote.get("data") or {}
-                if quote.get("rc") != 0 or data.get("f57") != self.symbol:
-                    raise ValueError("Missing or mismatched Eastmoney quote") from snapshot_error
-                if not isinstance(data.get("f86"), (int, float)) or data["f86"] <= 0:
-                    raise ValueError("Missing Eastmoney quote timestamp") from snapshot_error
-                if not all(isinstance(data.get(field), (int, float)) for field in ("f43", "f47", "f48")):
-                    raise ValueError("Incomplete Eastmoney quote") from snapshot_error
-                df = parse_realtime_data(quote)
-                df["timestamp"] = pd.to_datetime(data["f86"], unit="s", utc=True).tz_convert("Asia/Shanghai")
+                df = parse_realtime_data(quote, expected_symbol=self.symbol)
                 df = self.apply_data_filter(df, columns=columns, row_filter=row_filter)
             else:
+                raw_df = ak.stock_zh_a_spot_em()
                 df = self.standardize_and_filter(raw_df, "eastmoney", columns=columns, row_filter=row_filter)
-                if self.symbol and not df.empty:
-                    df = df[df["symbol"] == self.symbol].reset_index(drop=True)
 
             duration_ms = (time.time() - start_time) * 1000
 

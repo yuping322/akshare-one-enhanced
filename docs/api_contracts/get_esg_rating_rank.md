@@ -8,7 +8,14 @@
 
 **Module**: `akshare_one.modules.esg`
 
-**Data Sources**: `eastmoney`
+**Source and coverage**
+
+Use `source="sina_hz"` for the Huazheng A-share scores published by Sina's ESG centre.
+The historical `eastmoney` key remains a compatibility alias for this adapter.
+The report represents one rating agency and the latest available snapshot.
+`rating_date` is the report date and `published_date` is the release date.
+A ranking as of a date before publication returns no rows.
+The report has no industry codes. Unclassified stocks are excluded from industry-specific results.
 
 ## Minimum Field Set (Required Fields)
 

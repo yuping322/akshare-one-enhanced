@@ -1,3 +1,4 @@
+from math import isfinite
 from typing import Any
 
 import pandas as pd
@@ -34,13 +35,19 @@ def parse_kline_data(data: dict[str, Any]) -> pd.DataFrame:
     return df
 
 
-def parse_realtime_data(data: dict[str, Any]) -> pd.DataFrame:
+def parse_realtime_data(data: dict[str, Any], expected_symbol: str | None = None) -> pd.DataFrame:
     """
     Parses real-time quote data from the API response into a pandas DataFrame.
     """
     stock_data = data.get("data")
-    if not stock_data:
-        return pd.DataFrame()
+    if data.get("rc") != 0 or not stock_data or (expected_symbol and stock_data.get("f57") != expected_symbol):
+        raise ValueError("Missing or mismatched Eastmoney quote")
+    for field in ("f43", "f47", "f48", "f86"):
+        value = stock_data.get(field)
+        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            raise ValueError(f"Incomplete Eastmoney quote: {field}")
+    if not stock_data["f86"] or not stock_data["f43"]:
+        raise ValueError("Missing Eastmoney quote timestamp or last price")
 
     df = pd.DataFrame(
         [
@@ -58,7 +65,7 @@ def parse_realtime_data(data: dict[str, Any]) -> pd.DataFrame:
             }
         ]
     )
-    df["timestamp"] = pd.Timestamp.now(tz="Asia/Shanghai")
+    df["timestamp"] = pd.to_datetime(stock_data["f86"], unit="s", utc=True).tz_convert("Asia/Shanghai")
     return df
 
 

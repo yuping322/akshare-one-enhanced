@@ -27,7 +27,7 @@ class EastMoneyDirectRealtime(RealtimeDataProvider):
             if raw_data.get("rc") != 0:
                 raise ValueError(f"API returned error: {raw_data.get('msg')}")
 
-            df = parse_realtime_data(raw_data)
+            df = parse_realtime_data(raw_data, expected_symbol=self.symbol)
 
             # Ensure the output matches the base class definition
             if self.symbol:

@@ -1,24 +1,15 @@
-"""
-Eastmoney ESG rating data provider.
-
-This module implements the ESG rating data provider using Eastmoney as the data source.
-It wraps akshare functions and standardizes the output format.
-"""
+"""Legacy ESG adapter. The numeric report is published by Sina for Huazheng."""
 
 import pandas as pd
 
 from ......constants import SYMBOL_ZFILL_WIDTH
 from .base import ESGFactory, ESGProvider
+from .huazheng import fetch_report
 
 
 @ESGFactory.register("eastmoney")
 class EastmoneyESGProvider(ESGProvider):
-    """
-    ESG rating data provider using Eastmoney as the data source.
-
-    This provider wraps akshare functions to fetch ESG rating data from Eastmoney
-    and standardizes the output format for consistency.
-    """
+    """Compatibility key for the Sina-hosted Huazheng report."""
 
     def get_source_name(self) -> str:
         """Return the data source name."""
@@ -45,7 +36,7 @@ class EastmoneyESGProvider(ESGProvider):
         page_size: int | None = None,
     ) -> pd.DataFrame:
         """
-        Get ESG rating data from Eastmoney.
+        Get the Huazheng scores published by Sina.
 
         This method wraps akshare ESG rating functions and standardizes
         the output format.
@@ -87,11 +78,7 @@ class EastmoneyESGProvider(ESGProvider):
             raise ValueError(f"Page size must be >= 1, got {page_size}")
 
         try:
-            import akshare as ak
-
-            # Get ESG rating data
-            # akshare function: stock_esg_rate_sina() - ESG评级数据
-            raw_df = ak.stock_esg_rate_sina()
+            raw_df = fetch_report()
 
             if raw_df.empty:
                 return self.create_empty_dataframe(
@@ -179,6 +166,11 @@ class EastmoneyESGProvider(ESGProvider):
             else:
                 standardized["rating_agency"] = "Unknown"
 
+            if "发布日期" in raw_df:
+                standardized["published_date"] = raw_df["发布日期"]
+                standardized["data_provider"] = "sina_hz"
+                standardized["name"] = raw_df["股票简称"]
+
             # Filter by symbol if specified
             if symbol:
                 standardized = standardized[standardized["symbol"] == symbol.zfill(SYMBOL_ZFILL_WIDTH)]
@@ -201,7 +193,7 @@ class EastmoneyESGProvider(ESGProvider):
 
     def get_esg_rating_rank(self, date: str, industry: str | None, top_n: int) -> pd.DataFrame:
         """
-        Get ESG rating rankings from Eastmoney.
+        Rank Huazheng scores published by Sina as of the requested date.
 
         Args:
             date: Query date (YYYY-MM-DD)
@@ -224,6 +216,8 @@ class EastmoneyESGProvider(ESGProvider):
         try:
             from datetime import datetime
 
+            if date is None:
+                date = pd.Timestamp.now(tz="Asia/Shanghai").strftime("%Y-%m-%d")
             datetime.strptime(date, "%Y-%m-%d")
         except ValueError as e:
             raise ValueError(f"Invalid date format: {date}. Expected YYYY-MM-DD") from e
@@ -233,11 +227,10 @@ class EastmoneyESGProvider(ESGProvider):
             raise ValueError(f"top_n must be positive, got {top_n}")
 
         try:
-            import akshare as ak
-
-            # Get ESG rating data
-            # akshare function: stock_esg_rate_sina() - ESG评级数据
-            raw_df = ak.stock_esg_rate_sina()
+            raw_df = fetch_report()
+            if "发布日期" in raw_df:
+                raw_df = raw_df.loc[(raw_df["评级日期"] <= date) & (raw_df["发布日期"] <= date)].copy()
+                raw_df = raw_df.dropna(subset=["ESG评分"])
 
             if raw_df.empty:
                 return self.create_empty_dataframe(["rank", "symbol", "name", "esg_score", "industry", "industry_rank"])
@@ -252,6 +245,12 @@ class EastmoneyESGProvider(ESGProvider):
                 df["symbol"] = raw_df["代码"].astype(str).str.zfill(SYMBOL_ZFILL_WIDTH)
             else:
                 return self.create_empty_dataframe(["rank", "symbol", "name", "esg_score", "industry", "industry_rank"])
+
+            if "发布日期" in raw_df:
+                df["rating_date"] = raw_df["评级日期"]
+                df["published_date"] = raw_df["发布日期"]
+                df["rating_agency"] = raw_df["评级机构"]
+                df["data_provider"] = "sina_hz"
 
             # Extract stock name
             if "股票简称" in raw_df.columns:
@@ -298,10 +297,21 @@ class EastmoneyESGProvider(ESGProvider):
             result = df.head(top_n)
 
             # Reorder columns
-            result = result[["rank", "symbol", "name", "esg_score", "industry", "industry_rank"]]
+            columns = ["rank", "symbol", "name", "esg_score", "industry", "industry_rank"]
+            if "data_provider" in result:
+                columns += ["rating_date", "published_date", "rating_agency", "data_provider"]
+            result = result[columns]
 
             # Ensure JSON compatibility
             return self.ensure_json_compatible(result)
 
         except Exception as e:
             raise RuntimeError(f"Failed to fetch ESG rating rankings: {e}") from e
+
+
+@ESGFactory.register("sina_hz")
+class SinaHuazhengESGProvider(EastmoneyESGProvider):
+    """Explicit source for the numeric Huazheng report on Sina."""
+
+    def get_source_name(self) -> str:
+        return "sina_hz"

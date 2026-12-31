@@ -15,6 +15,9 @@ from akshare_one.modules.esg.eastmoney import EastmoneyESGProvider
 from akshare_one.modules.esg import ESGFactory
 
 
+REPORT = "akshare_one.modules.providers.equities.fundamentals.esg.eastmoney.fetch_report"
+
+
 class TestESGFactory:
     """Test ESGFactory class."""
 
@@ -49,7 +52,7 @@ class TestEastmoneyESGProvider:
         assert provider.get_update_frequency() == "irregular"
         assert provider.get_delay_minutes() == 43200
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_all_stocks(self, mock_esg, provider):
         """Test getting ESG rating for all stocks."""
         mock_data = pd.DataFrame(
@@ -81,7 +84,7 @@ class TestEastmoneyESGProvider:
         assert result["esg_score"].iloc[0] == 85.5
         assert result["e_score"].iloc[0] == 80.0
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_single_stock(self, mock_esg, provider):
         """Test getting ESG rating for a single stock."""
         mock_data = pd.DataFrame(
@@ -105,7 +108,7 @@ class TestEastmoneyESGProvider:
         assert result["symbol"].iloc[0] == "600000"
         assert result["esg_score"].iloc[0] == 85.5
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_empty(self, mock_esg, provider):
         """Test getting ESG rating with no data."""
         mock_esg.return_value = pd.DataFrame()
@@ -117,7 +120,7 @@ class TestEastmoneyESGProvider:
         assert "rating_date" in result.columns
         assert "esg_score" in result.columns
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_all_industries(self, mock_esg, provider):
         """Test getting ESG rating rankings for all industries."""
         mock_data = pd.DataFrame(
@@ -146,7 +149,7 @@ class TestEastmoneyESGProvider:
         assert result["symbol"].iloc[0] == "600036"  # Highest score
         assert result["esg_score"].iloc[0] == 90.2
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_industry_filter(self, mock_esg, provider):
         """Test getting ESG rating rankings with industry filter."""
         mock_data = pd.DataFrame(
@@ -169,7 +172,7 @@ class TestEastmoneyESGProvider:
         assert result["rank"].iloc[0] == 1
         assert result["symbol"].iloc[0] == "600036"  # Highest score in banking
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_top_n(self, mock_esg, provider):
         """Test getting top N ESG ratings."""
         mock_data = pd.DataFrame(
@@ -189,7 +192,7 @@ class TestEastmoneyESGProvider:
         assert result["rank"].iloc[0] == 1
         assert result["rank"].iloc[1] == 2
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_empty(self, mock_esg, provider):
         """Test getting ESG rating rankings with no data."""
         mock_esg.return_value = pd.DataFrame()
@@ -214,7 +217,7 @@ class TestEastmoneyESGProvider:
 class TestESGPublicAPI:
     """Test public API functions."""
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_api(self, mock_esg):
         """Test get_esg_rating public API."""
         mock_data = pd.DataFrame(
@@ -236,7 +239,7 @@ class TestESGPublicAPI:
         assert "symbol" in result.columns
         assert "esg_score" in result.columns
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_api(self, mock_esg):
         """Test get_esg_rating_rank public API."""
         mock_data = pd.DataFrame(
@@ -263,7 +266,7 @@ class TestESGJSONCompatibility:
         """Create provider instance."""
         return EastmoneyESGProvider()
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_json_compatibility(self, mock_esg, provider):
         """Test that output is JSON compatible."""
         mock_data = pd.DataFrame(
@@ -310,7 +313,7 @@ class TestESGAdditionalCoverage:
         result = provider.fetch_data()
         assert result.empty
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_with_pagination(self, mock_esg, provider):
         """Test ESG rating with pagination parameters."""
         mock_data = pd.DataFrame(
@@ -332,19 +335,19 @@ class TestESGAdditionalCoverage:
         assert len(result) == 2
         assert result["symbol"].iloc[0] == "600000"
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_invalid_page(self, mock_esg, provider):
         """Test ESG rating with invalid page parameter."""
         with pytest.raises(ValueError, match="Page must be >= 1"):
             provider.get_esg_rating(None, "2024-01-01", "2024-12-31", page=0)
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_invalid_page_size(self, mock_esg, provider):
         """Test ESG rating with invalid page_size parameter."""
         with pytest.raises(ValueError, match="Page size must be >= 1"):
             provider.get_esg_rating(None, "2024-01-01", "2024-12-31", page_size=0)
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_missing_columns(self, mock_esg, provider):
         """Test handling of missing columns in raw data."""
         mock_data = pd.DataFrame(
@@ -363,7 +366,7 @@ class TestESGAdditionalCoverage:
         assert result["g_score"].iloc[0] == 0.0
         assert result["rating_agency"].iloc[0] == "Unknown"
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_alternative_columns(self, mock_esg, provider):
         """Test handling of alternative column names."""
         mock_data = pd.DataFrame(
@@ -387,7 +390,7 @@ class TestESGAdditionalCoverage:
         assert result["esg_score"].iloc[0] == 85.5
         assert result["e_score"].iloc[0] == 80.0
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_no_symbol_column(self, mock_esg, provider):
         """Test handling when symbol column is missing."""
         mock_data = pd.DataFrame(
@@ -402,7 +405,7 @@ class TestESGAdditionalCoverage:
 
         assert result.empty
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_missing_columns(self, mock_esg, provider):
         """Test handling of missing columns in ranking."""
         mock_data = pd.DataFrame(
@@ -419,7 +422,7 @@ class TestESGAdditionalCoverage:
         assert result["name"].iloc[0] == ""
         assert result["industry"].iloc[0] == "未分类"
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_no_symbol_column(self, mock_esg, provider):
         """Test handling when symbol column is missing in ranking."""
         mock_data = pd.DataFrame(
@@ -433,7 +436,7 @@ class TestESGAdditionalCoverage:
 
         assert result.empty
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_alternative_columns(self, mock_esg, provider):
         """Test handling of alternative column names in ranking."""
         mock_data = pd.DataFrame({"代码": ["600000"], "名称": ["浦发银行"], "ESG得分": [85.5], "行业": ["银行"]})
@@ -446,7 +449,7 @@ class TestESGAdditionalCoverage:
         assert result["name"].iloc[0] == "浦发银行"
         assert result["esg_score"].iloc[0] == 85.5
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_exception_handling(self, mock_esg, provider):
         """Test exception handling in get_esg_rating."""
         mock_esg.side_effect = Exception("API Error")
@@ -454,7 +457,7 @@ class TestESGAdditionalCoverage:
         with pytest.raises(RuntimeError, match="Failed to fetch ESG rating data"):
             provider.get_esg_rating(None, "2024-01-01", "2024-12-31")
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_exception_handling(self, mock_esg, provider):
         """Test exception handling in get_esg_rating_rank."""
         mock_esg.side_effect = Exception("API Error")
@@ -462,7 +465,7 @@ class TestESGAdditionalCoverage:
         with pytest.raises(RuntimeError, match="Failed to fetch ESG rating rankings"):
             provider.get_esg_rating_rank("2024-12-31", None, 100)
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_with_score_alternatives(self, mock_esg, provider):
         """Test handling of alternative score column names."""
         mock_data = pd.DataFrame(
@@ -479,7 +482,7 @@ class TestESGAdditionalCoverage:
         assert not result.empty
         assert result["esg_score"].iloc[0] == 85.5
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_get_esg_rating_rank_multiple_industries(self, mock_esg, provider):
         """Test ranking with multiple industries."""
         mock_data = pd.DataFrame(
@@ -528,7 +531,7 @@ class TestESGNumericalValidation:
     def provider(self):
         return EastmoneyESGProvider()
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_esg_score_in_valid_range(self, mock_esg, provider):
         """ESG评分应在有效范围内(0-100)。"""
         mock_data = pd.DataFrame(
@@ -550,7 +553,7 @@ class TestESGNumericalValidation:
         assert result["esg_score"].min() >= 0
         assert result["esg_score"].max() <= 100
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_e_score_in_valid_range(self, mock_esg, provider):
         """E评分应在有效范围内。"""
         mock_data = pd.DataFrame(
@@ -570,7 +573,7 @@ class TestESGNumericalValidation:
         assert result["e_score"].iloc[0] >= 0
         assert result["e_score"].iloc[0] <= 100
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_s_score_in_valid_range(self, mock_esg, provider):
         """S评分应在有效范围内。"""
         mock_data = pd.DataFrame(
@@ -590,7 +593,7 @@ class TestESGNumericalValidation:
         assert result["s_score"].iloc[0] >= 0
         assert result["s_score"].iloc[0] <= 100
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_g_score_in_valid_range(self, mock_esg, provider):
         """G评分应在有效范围内。"""
         mock_data = pd.DataFrame(
@@ -610,7 +613,7 @@ class TestESGNumericalValidation:
         assert result["g_score"].iloc[0] >= 0
         assert result["g_score"].iloc[0] <= 100
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_ranking_sorted_by_esg_score_descending(self, mock_esg, provider):
         """排名应按ESG评分降序排列。"""
         mock_data = pd.DataFrame(
@@ -627,7 +630,7 @@ class TestESGNumericalValidation:
         scores = result["esg_score"].tolist()
         assert scores == sorted(scores, reverse=True)
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_ranking_sequence_correct(self, mock_esg, provider):
         """排名序号应正确连续。"""
         mock_data = pd.DataFrame(
@@ -651,7 +654,7 @@ class TestESGDateFiltering:
     def provider(self):
         return EastmoneyESGProvider()
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_date_range_filter_includes_records(self, mock_esg, provider):
         """日期范围内记录应被包含。"""
         mock_data = pd.DataFrame(
@@ -670,7 +673,7 @@ class TestESGDateFiltering:
         result = provider.get_esg_rating(None, "2024-06-01", "2024-09-01")
         assert len(result) == 2
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_date_range_filter_excludes_outside(self, mock_esg, provider):
         """日期范围外记录应被排除。"""
         mock_data = pd.DataFrame(
@@ -690,7 +693,7 @@ class TestESGDateFiltering:
         assert len(result) == 1
         assert result["rating_date"].iloc[0] == "2024-07-15"
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_no_date_column_uses_end_date(self, mock_esg, provider):
         """无日期列时使用end_date作为默认值。"""
         mock_data = pd.DataFrame(
@@ -717,7 +720,7 @@ class TestESGPagination:
     def provider(self):
         return EastmoneyESGProvider()
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_pagination_page1(self, mock_esg, provider):
         """第一页数据正确。"""
         mock_data = pd.DataFrame(
@@ -737,7 +740,7 @@ class TestESGPagination:
         assert len(result) == 5
         assert result["symbol"].iloc[0] == "600000"
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_pagination_page2(self, mock_esg, provider):
         """第二页数据正确。"""
         mock_data = pd.DataFrame(
@@ -757,7 +760,7 @@ class TestESGPagination:
         assert len(result) == 5
         assert result["symbol"].iloc[0] == "600005"
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_pagination_no_overlap(self, mock_esg, provider):
         """分页数据不应重叠。"""
         mock_data = pd.DataFrame(
@@ -780,7 +783,7 @@ class TestESGPagination:
         symbols2 = set(page2["symbol"])
         assert symbols1.isdisjoint(symbols2)
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_pagination_exceeds_total(self, mock_esg, provider):
         """分页超出总数据量时返回空。"""
         mock_data = pd.DataFrame(
@@ -807,7 +810,7 @@ class TestESGIndustryRanking:
     def provider(self):
         return EastmoneyESGProvider()
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_industry_rank_correct(self, mock_esg, provider):
         """行业内排名应正确计算。"""
         mock_data = pd.DataFrame(
@@ -826,7 +829,7 @@ class TestESGIndustryRanking:
         assert banking_stocks["industry_rank"].iloc[1] == 2
         assert banking_stocks["industry_rank"].iloc[2] == 3
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_industry_rank_independent_per_industry(self, mock_esg, provider):
         """每个行业的排名应独立计算。"""
         mock_data = pd.DataFrame(
@@ -852,7 +855,7 @@ class TestESGRatingAgency:
     def provider(self):
         return EastmoneyESGProvider()
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_rating_agency_standardization(self, mock_esg, provider):
         """评级机构应被正确提取。"""
         mock_data = pd.DataFrame(
@@ -872,7 +875,7 @@ class TestESGRatingAgency:
         assert result["rating_agency"].iloc[0] == "华证ESG"
         assert result["rating_agency"].iloc[1] == "MSCI"
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_rating_agency_alternative_column(self, mock_esg, provider):
         """评级机构使用'机构'列名的处理。"""
         mock_data = pd.DataFrame(
@@ -891,7 +894,7 @@ class TestESGRatingAgency:
         result = provider.get_esg_rating(None, "2024-01-01", "2024-12-31")
         assert result["rating_agency"].iloc[0] == "华证ESG"
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_no_rating_agency_column(self, mock_esg, provider):
         """无评级机构列时使用默认值。"""
         mock_data = pd.DataFrame(
@@ -917,7 +920,7 @@ class TestESGSymbolHandling:
     def provider(self):
         return EastmoneyESGProvider()
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_symbol_zfill_6_digits(self, mock_esg, provider):
         """股票代码应补齐6位。"""
         mock_data = pd.DataFrame(
@@ -937,7 +940,7 @@ class TestESGSymbolHandling:
         assert "000001" in result["symbol"].values
         assert "000036" in result["symbol"].values
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_symbol_filter_exact_match(self, mock_esg, provider):
         """股票代码筛选应精确匹配。"""
         mock_data = pd.DataFrame(
@@ -957,7 +960,7 @@ class TestESGSymbolHandling:
         assert len(result) == 1
         assert result["symbol"].iloc[0] == "600000"
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_ranking_symbol_zfill(self, mock_esg, provider):
         """排名数据股票代码补齐。"""
         mock_data = pd.DataFrame(
@@ -982,7 +985,7 @@ class TestESGScoreComponents:
     def provider(self):
         return EastmoneyESGProvider()
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_esg_score_comprehensive_alternative(self, mock_esg, provider):
         """使用综合评分替代ESG评分。"""
         mock_data = pd.DataFrame(
@@ -1001,7 +1004,7 @@ class TestESGScoreComponents:
         result = provider.get_esg_rating(None, "2024-01-01", "2024-12-31")
         assert result["esg_score"].iloc[0] == 85.5
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_e_score_environmental_alternative(self, mock_esg, provider):
         """使用环境评分替代E评分。"""
         mock_data = pd.DataFrame(
@@ -1020,7 +1023,7 @@ class TestESGScoreComponents:
         result = provider.get_esg_rating(None, "2024-01-01", "2024-12-31")
         assert result["e_score"].iloc[0] == 80.0
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_s_score_social_alternative(self, mock_esg, provider):
         """使用社会评分替代S评分。"""
         mock_data = pd.DataFrame(
@@ -1039,7 +1042,7 @@ class TestESGScoreComponents:
         result = provider.get_esg_rating(None, "2024-01-01", "2024-12-31")
         assert result["s_score"].iloc[0] == 85.0
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_g_score_governance_alternative(self, mock_esg, provider):
         """使用治理评分替代G评分。"""
         mock_data = pd.DataFrame(
@@ -1066,7 +1069,7 @@ class TestESGEdgeCases:
     def provider(self):
         return EastmoneyESGProvider()
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_zero_esg_score(self, mock_esg, provider):
         """ESG评分为零的处理。"""
         mock_data = pd.DataFrame(
@@ -1085,7 +1088,7 @@ class TestESGEdgeCases:
         result = provider.get_esg_rating(None, "2024-01-01", "2024-12-31")
         assert result["esg_score"].iloc[0] == 0.0
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_large_data_volume(self, mock_esg, provider):
         """大数据量处理。"""
         mock_data = pd.DataFrame(
@@ -1109,7 +1112,7 @@ class TestESGEdgeCases:
         result = provider.standardize_and_filter(pd.DataFrame(), source=pd.DataFrame())
         assert isinstance(result, pd.DataFrame)
 
-    @patch("akshare.stock_esg_rate_sina")
+    @patch(REPORT)
     def test_ranking_top_n_boundary(self, mock_esg, provider):
         """top_n边界值测试。"""
         mock_data = pd.DataFrame(

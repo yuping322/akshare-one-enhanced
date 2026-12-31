@@ -8,6 +8,7 @@ import pandas as pd
 import requests
 
 from ......akshare_compat import call_akshare
+from ......eastmoney.client import EastMoneyClient
 from .base import FundFlowFactory, FundFlowProvider
 
 
@@ -55,7 +56,11 @@ class EastmoneyFundFlowProvider(FundFlowProvider):
         except (requests.ConnectionError, requests.Timeout) as first_error:
             self.logger.warning("Eastmoney fund flow for %s disconnected, retrying once: %s", symbol, first_error)
             try:
-                raw_df = ak.stock_individual_fund_flow(stock=symbol, market=market)
+                try:
+                    raw_df = ak.stock_individual_fund_flow(stock=symbol, market=market)
+                except requests.ConnectionError:
+                    # Only a repeated disconnect warrants a direct retry. Keep the same market and period.
+                    raw_df = self._parse_daily_fund_flow(EastMoneyClient().fetch_daily_fund_flow(symbol))
                 if raw_df.empty:
                     raise ValueError("empty history on retry")
             except Exception as retry_error:
@@ -72,6 +77,25 @@ class EastmoneyFundFlowProvider(FundFlowProvider):
             if "date" in df.columns:
                 df = df[(df["date"] >= start_date) & (df["date"] <= end_date)]
         return df
+
+    @staticmethod
+    def _parse_daily_fund_flow(lines: list[str]) -> pd.DataFrame:
+        # Eastmoney f51..f65, with the same column names and order as AKShare.
+        sizes = ["主力", "小单", "中单", "大单", "超大单"]
+        pairs = [f"{size}净流入-{measure}" for measure in ("净额", "净占比") for size in sizes]
+        rows = [line.split(",") for line in lines]
+        if not rows or any(len(row) != 15 for row in rows):
+            raise ValueError("Unexpected Eastmoney fund flow history format")
+        raw = pd.DataFrame([row[:13] for row in rows], columns=["日期", *pairs, "收盘价", "涨跌幅"])
+        raw["日期"] = pd.to_datetime(raw["日期"], format="%Y-%m-%d").dt.date
+        for col in raw.columns[1:]:
+            raw[col] = pd.to_numeric(raw[col].replace("-", None), errors="raise")
+        ordered = [
+            f"{size}净流入-{measure}"
+            for size in ["主力", "超大单", "大单", "中单", "小单"]
+            for measure in ("净额", "净占比")
+        ]
+        return raw[["日期", "收盘价", "涨跌幅", *ordered]]
 
     def get_sector_fund_flow(self, sector_type: str, start_date: str, end_date: str, **kwargs) -> pd.DataFrame:
         """Get sector fund flow data from Eastmoney."""

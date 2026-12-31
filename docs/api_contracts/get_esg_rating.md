@@ -8,7 +8,14 @@
 
 **Module**: `akshare_one.modules.esg`
 
-**Data Sources**: `eastmoney`
+**Source and coverage**
+
+Use `source="sina_hz"` for the Huazheng A-share scores published by Sina's ESG centre.
+The historical `eastmoney` key remains a compatibility alias for this adapter.
+The report represents one rating agency and the latest available snapshot.
+`rating_date` is the report date and `published_date` is the release date.
+Filtering the report outside its coverage returns no rows.
+The report has no industry codes. Unclassified stocks are excluded from industry-specific results.
 
 ## Minimum Field Set (Required Fields)
 
@@ -17,11 +24,11 @@
 | `symbol` | string | - | Stock symbol | "600000" |
 | `name` | string | - | Stock name | "浦发银行" |
 | `esg_score` | float | score | ESG total score | 85.5 |
-| `environment_score` | float | score | Environment score | 90.2 |
-| `social_score` | float | score | Social score | 80.3 |
-| `governance_score` | float | score | Governance score | 86.5 |
+| `e_score` | float | score | Environment score | 90.2 |
+| `s_score` | float | score | Social score | 80.3 |
+| `g_score` | float | score | Governance score | 86.5 |
 | `rating_date` | datetime | - | Rating date | "2024-01-15" |
-| `rating_org` | string | - | Rating organization | "华证指数" |
+| `rating_agency` | string | - | Rating organization | "华证指数" |
 
 ## Optional Fields
 
