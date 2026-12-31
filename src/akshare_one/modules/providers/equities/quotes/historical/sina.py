@@ -6,6 +6,7 @@ import pandas as pd
 from ......logging_config import get_logger, log_api_request
 from ......metrics.stats import get_stats_collector
 from .....core.cache import cache
+from .....core.symbols import detect_market
 from .base import HistoricalDataFactory, HistoricalDataProvider
 
 
@@ -59,7 +60,11 @@ class SinaHistorical(HistoricalDataProvider):
                 },
             )
 
-            stock = f"sh{self.symbol}" if not self.symbol.startswith(("sh", "sz", "bj")) else self.symbol
+            stock = self.symbol.lower()
+            if not stock.startswith(("sh", "sz", "bj")):
+                # A bare 000001 is a Shenzhen equity. sh000001 is an index.
+                market = "bj" if stock.startswith("92") else detect_market(stock)
+                stock = ("sh" if market == "unknown" else market) + stock
 
             if self.interval == "minute":
                 df = self._get_minute_data(stock)

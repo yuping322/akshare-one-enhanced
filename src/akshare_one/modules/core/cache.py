@@ -93,19 +93,36 @@ def cache(cache_key: str, key: Callable | None = None) -> Callable[[F], F]:
             start = _extract_start_date(args, kwargs)
             end = _extract_end_date(args, kwargs)
 
-            # Snapshot providers keep symbol and source on the instance. The old
-            # unqualified Parquet rows cannot establish either provenance or freshness.
-            snapshot = cache_key in {"realtime_cache", "options_chain_cache"} and key is not None
+            # Instance methods supply provider, instrument and date range on self.
+            # Legacy stock_daily Parquet rows lack provider and frequency metadata,
+            # so they cannot satisfy a provider-specific request safely.
+            history = cache_key in {"hist_data_cache", "hist_daily_cache"}
+            snapshot = key is not None and (history or cache_key in {"realtime_cache", "options_chain_cache"})
             if snapshot:
                 if len(args) != 1 or kwargs:
                     return func(*args, **kwargs)
-                symbol = getattr(args[0], "symbol", None) or getattr(args[0], "underlying_symbol", None)
+                provider = args[0]
+                symbol = getattr(provider, "symbol", None) or getattr(provider, "underlying_symbol", None)
+                if history:
+                    start = getattr(provider, "start_date", None)
+                    end = getattr(provider, "end_date", None)
             if symbol:
                 symbol = Normalizer.normalize(symbol)
 
             mem_key = _make_mem_key(table_name, symbol, start, end)
             if snapshot:
-                mem_key = f"{mem_key}:{key(args[0])}:{int(monotonic() // 10)}"
+                mem_key = f"{mem_key}:{key(provider)}"
+                if history:
+                    multiplier = getattr(provider, "interval_multiplier", None)
+                    mem_key = f"{mem_key}:{multiplier}"
+                # Closed periods retain the configured memory TTL. Requests that
+                # may include the current session need short-lived data.
+                if (
+                    not history
+                    or not end
+                    or end.replace("-", "")[:8] >= pd.Timestamp.now(tz="Asia/Shanghai").strftime("%Y%m%d")
+                ):
+                    mem_key = f"{mem_key}:{int(monotonic() // 10)}"
             with mgr.memory_lock:
                 try:
                     result = mgr.memory[mem_key]
